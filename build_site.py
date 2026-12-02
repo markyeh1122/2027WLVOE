@@ -33,6 +33,9 @@ TEMPLATE = os.path.join(HERE, "site_template.html")
 
 PRODUCTS = {"mslp": "mslp_10m", "850": "850hPa",                  # 風羽
             "mslp_s": "mslp_10m_stream", "850_s": "850hPa_stream"}  # 流線
+# 只放動畫、不做逐 run 比較，精簡版時整個刪除；畫質略低以節省網站容量
+EXTRA = {"lcc": "mslp_lcc"}                                       # 海平面氣壓 + 10 m 風 + 低雲
+EXTRA_Q = 80
 COMPARE_LEADS = [24, 48, 72, 96, 120]
 KEEP_FULL = int(os.environ.get("KEEP_FULL", 14))
 KEEP_LITE = int(os.environ.get("KEEP_LITE", 30))
@@ -60,6 +63,20 @@ def add_run(date):
             s.append(h)
         steps = s if steps is None else sorted(set(steps) & set(s))
         print(f"{run} {key}: {len(s)} frames")
+
+    extra = []
+    for key, sub in EXTRA.items():
+        outdir = os.path.join(rundir, "img", key)
+        shutil.rmtree(outdir, ignore_errors=True)
+        pngs = sorted(glob.glob(os.path.join(figdir, sub, "*.png")))
+        if not pngs:
+            continue
+        os.makedirs(outdir)
+        for f in pngs:
+            h = int(re.search(r"_f(\d{3})\.png$", f).group(1))
+            to_webp(f, os.path.join(outdir, f"f{h:03d}.webp"), q=EXTRA_Q)
+        extra.append(key)
+        print(f"{run} {key}: {len(pngs)} frames")
 
     sounding = None
     meta = os.path.join(figdir, "sounding", "sounding_meta.json")
@@ -105,7 +122,7 @@ def add_run(date):
     print(f"{run} compare: " + ", ".join(f"{c['init']}+{c['lead']}h" for c in compare))
 
     with open(os.path.join(rundir, "manifest.json"), "w", encoding="utf-8") as fh:
-        json.dump({"init": run, "steps": steps, "sounding": sounding, "compare": compare},
+        json.dump({"init": run, "steps": steps, "extra": extra, "sounding": sounding, "compare": compare},
                   fh, ensure_ascii=False)
 
 
@@ -131,7 +148,9 @@ def prune():
                 for f in glob.glob(os.path.join(rundir, "img", key, "*.webp")):
                     if os.path.basename(f) != "f000.webp":
                         os.remove(f)
-            m.update(lite=True, steps=[])
+            for key in EXTRA:
+                shutil.rmtree(os.path.join(rundir, "img", key), ignore_errors=True)
+            m.update(lite=True, steps=[], extra=[])
             with open(mf, "w", encoding="utf-8") as fh:
                 json.dump(m, fh, ensure_ascii=False)
             print(f"{run}: 改為精簡版 ({age} 天前)")

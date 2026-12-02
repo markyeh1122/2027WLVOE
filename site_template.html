@@ -212,8 +212,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
         <button type="button" id="v-mslp" data-view="mslp" aria-pressed="true">海平面氣壓 + 10 m 風</button>
         <button type="button" id="v-850" data-view="850" aria-pressed="false">850 hPa 高度 + 風</button>
         <button type="button" id="v-both" data-view="both" aria-pressed="false">並排</button>
+        <button type="button" id="v-lcc" data-view="lcc" aria-pressed="false">海平面氣壓 + 10 m 風 + 低雲</button>
       </div>
-      <div class="seg" role="group" aria-label="風場呈現方式">
+      <div class="seg" role="group" aria-label="風場呈現方式" id="wind-seg">
         <button type="button" id="w-barb" data-wind="barb" aria-pressed="true">風羽</button>
         <button type="button" id="w-stream" data-wind="stream" aria-pressed="false">流線</button>
       </div>
@@ -303,7 +304,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 
   <div class="foot">
     <span>資料來源：ECMWF Open Data（Google Cloud），IFS HRES 0.1°，每 3 小時一個時次</span>
-    <span>快捷鍵：<kbd>空白</kbd> 播放/暫停 · <kbd>←</kbd><kbd>→</kbd> 切換時次 · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 切換圖層 · <kbd>W</kbd> 風羽/流線</span>
+    <span>快捷鍵：<kbd>空白</kbd> 播放/暫停 · <kbd>←</kbd><kbd>→</kbd> 切換時次 · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> 切換圖層 · <kbd>W</kbd> 風羽/流線</span>
   </div>
 </div>
 
@@ -315,6 +316,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   var RUNS = M.runs || [];
   var WK = ["日", "一", "二", "三", "四", "五", "六"];
   var PRODUCTS = { mslp: "海平面氣壓 + 10 m 風", "850": "850 hPa 高度 + 風" };
+  var EXTRA = { lcc: "海平面氣壓 + 10 m 風 + 低雲" };  // 只有風羽版、不做逐 run 比較
+  function hasExtra(p) { return !!(R && R.extra && R.extra.indexOf(p) >= 0); }
   var $ = function (id) { return document.getElementById(id); };
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function f3(h) { return ("00" + h).slice(-3); }
@@ -336,8 +339,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   var wind = "barb", view = "mslp";
   try { wind = localStorage.getItem("fc-wind") === "stream" ? "stream" : "barb"; } catch (e) {}
   try { view = localStorage.getItem("fc-view") || "mslp"; } catch (e) {}
-  if (view !== "mslp" && view !== "850" && view !== "both") view = "mslp";
-  function src(p, h, w) { return base() + p + ((w || wind) === "stream" ? "_s" : "") + "/f" + f3(h) + ".webp"; }
+  if (view !== "mslp" && view !== "850" && view !== "both" && view !== "lcc") view = "mslp";
+  function src(p, h, w) {
+    if (EXTRA[p]) return base() + p + "/f" + f3(h) + ".webp";
+    return base() + p + ((w || wind) === "stream" ? "_s" : "") + "/f" + f3(h) + ".webp";
+  }
 
   var slider = $("slider"), sheets = $("sheets");
   var idx = 0, timer = null, imgs = [], cache = [], loadToken = 0;
@@ -356,6 +362,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     cache = [];
     [wind, wind === "barb" ? "stream" : "barb"].forEach(function (w) {
       Object.keys(PRODUCTS).forEach(function (p) { steps.forEach(function (h) { list.push(src(p, h, w)); }); });
+    });
+    Object.keys(EXTRA).forEach(function (p) {
+      if (hasExtra(p)) steps.forEach(function (h) { list.push(src(p, h)); });
     });
     var S = R.sounding;
     if (S) S.sites.forEach(function (s) { S.steps.forEach(function (h) { list.push(base() + "sounding/" + s.id + "_f" + f3(h) + ".webp"); }); });
@@ -385,15 +394,19 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 
   function buildSheets() {
     sheets.innerHTML = ""; imgs = [];
-    var list = view === "both" ? ["mslp", "850"] : [view];
+    // 舊的報沒有低雲圖：隱藏按鈕，畫面退回海平面氣壓
+    Object.keys(EXTRA).forEach(function (p) { $("v-" + p).hidden = !hasExtra(p); });
+    var shown = EXTRA[view] && !hasExtra(view) ? "mslp" : view;
+    $("wind-seg").hidden = !!EXTRA[shown];  // 低雲圖只有風羽版，不顯示風羽/流線切換
+    var list = shown === "both" ? ["mslp", "850"] : [shown];
     sheets.className = "sheets" + (list.length === 2 ? " two" : "");
     list.forEach(function (p) {
       var div = document.createElement("div"), im = document.createElement("img");
-      div.className = "sheet"; im.alt = PRODUCTS[p] + " 預報圖"; im.dataset.p = p;
+      div.className = "sheet"; im.alt = (PRODUCTS[p] || EXTRA[p]) + " 預報圖"; im.dataset.p = p;
       div.appendChild(im); sheets.appendChild(div); imgs.push(im);
     });
     document.querySelectorAll("[data-view]").forEach(function (b) {
-      b.setAttribute("aria-pressed", String(b.dataset.view === view));
+      b.setAttribute("aria-pressed", String(b.dataset.view === shown));
     });
     document.querySelectorAll("[data-wind]").forEach(function (b) {
       b.setAttribute("aria-pressed", String(b.dataset.wind === wind));
@@ -629,6 +642,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     else if (e.key === "1") setView("mslp");
     else if (e.key === "2") setView("850");
     else if (e.key === "3") setView("both");
+    else if (e.key === "4" && hasExtra("lcc")) setView("lcc");
     else if (e.key === "w" || e.key === "W") setWind(wind === "barb" ? "stream" : "barb");
   });
 
