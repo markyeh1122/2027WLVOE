@@ -1,7 +1,7 @@
 """從 Google Cloud 下載 ECMWF IFS 0.1° oper 00Z 預報 (0–120h, 每 3h)。
 
 只用 byte-range 抓需要的欄位：
-  sfc: msl, 10u, 10v
+  sfc: msl, 10u, 10v, lcc (低雲量)
   pl : gh, u, v @ 850 hPa
 """
 import datetime as dt
@@ -26,7 +26,7 @@ sfc_file = os.path.join(OUTDIR, f"ifs_0p1_{DATE}00_sfc.grib2")
 pl_file = os.path.join(OUTDIR, f"ifs_0p1_{DATE}00_pl850.grib2")
 
 print("Downloading surface fields ->", sfc_file)
-client.retrieve(**common, levtype="sfc", param=["msl", "10u", "10v"], target=sfc_file)
+client.retrieve(**common, levtype="sfc", param=["msl", "10u", "10v", "lcc"], target=sfc_file)
 
 print("Downloading 850 hPa fields ->", pl_file)
 client.retrieve(**common, levtype="pl", levelist=850, param=["gh", "u", "v"], target=pl_file)
