@@ -39,6 +39,8 @@ EXTRA_Q = 80
 COMPARE_LEADS = [24, 48, 72, 96, 120]
 KEEP_FULL = int(os.environ.get("KEEP_FULL", 14))
 KEEP_LITE = int(os.environ.get("KEEP_LITE", 30))
+# 網站起始日：比這天早的報從網站移除 (完整封存仍在 GitHub Releases 與本機 archive)
+SITE_START = os.environ.get("SITE_START", "")
 
 
 def to_webp(src, dst, q=88):
@@ -135,7 +137,10 @@ def prune():
     for run in runs:
         rundir = os.path.join(SITE, "runs", run)
         age = (newest - dt.datetime.strptime(run, "%Y%m%d%H")).days
-        if age >= KEEP_FULL + KEEP_LITE:
+        if SITE_START and run[:8] < SITE_START:
+            shutil.rmtree(rundir)
+            print(f"{run}: 刪除 (早於網站起始日 {SITE_START})")
+        elif age >= KEEP_FULL + KEEP_LITE:
             shutil.rmtree(rundir)
             print(f"{run}: 刪除 ({age} 天前)")
         elif age >= KEEP_FULL:

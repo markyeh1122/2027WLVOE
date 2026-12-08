@@ -19,6 +19,7 @@ env:
   END_DATE: "20270114"   # 實驗結束日：之後排程不再執行
   KEEP_FULL: "7"         # 最近 7 天保留完整內容
   KEEP_LITE: "365"       # 更早的一律保留精簡版 (比較圖 + 探空)
+  SITE_START: "20261115"  # 網站起始日：更早的報從網站移除 (Releases 與本機 archive 仍保留)
   GH_TOKEN: ${{ github.token }}
 
 concurrency:
