@@ -1,7 +1,7 @@
 """ECMWF IFS 0.1° 預報探空 (Skew-T log-p)，仿中央氣象署探空圖樣式。
-5 個地點 × 每天台北 08 時 (00Z)：0/24/48/72/96/120 h
+5 個地點 × 120 h 內每天台北 08 時 (00Z)：00Z 報 0/24/…/120 h，12Z 報 12/36/…/108 h
 
-用法: python3 plot_sounding.py [YYYYMMDD]
+用法: python3 plot_sounding.py [YYYYMMDD 或 YYYYMMDD12]
 輸出: figures/{DATE}/sounding/{site}_f{hhh}.png 與 sounding_meta.json
 測試: ONLY=0,0 python3 plot_sounding.py 20261113   (只畫第 0 個地點、第 0 個時間)
 """
@@ -26,10 +26,11 @@ SERIF = ["Times New Roman", "Liberation Serif", "DejaVu Serif"]  # Liberation Se
 plt.rcParams["font.family"] = SERIF
 plt.rcParams["mathtext.fontset"] = "stix"
 
-DATE = sys.argv[1] if len(sys.argv) > 1 else dt.datetime.utcnow().strftime("%Y%m%d")
+from runid import parse  # noqa: E402
+DATE, HH, RUN, KEY = parse(sys.argv)  # 例: 20261207 (00Z) 或 2026120712 (12Z)
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATADIR = os.path.join(HERE, "data", DATE)
-OUTDIR = os.path.join(HERE, "figures", DATE, "sounding")
+DATADIR = os.path.join(HERE, "data", KEY)
+OUTDIR = os.path.join(HERE, "figures", KEY, "sounding")
 os.makedirs(OUTDIR, exist_ok=True)
 
 SITES = [  # (代號, 選單名稱, 圖上標籤 / 文字檔名, 緯度, 經度)
@@ -61,8 +62,8 @@ def open_points(path, **filt):
     return ds.sel(latitude=lats, longitude=lons, method="nearest").load()
 
 
-sfc_path = os.path.join(DATADIR, f"ifs_0p1_{DATE}00_sounding_sfc.grib2")
-pl_path = os.path.join(DATADIR, f"ifs_0p1_{DATE}00_sounding_pl.grib2")
+sfc_path = os.path.join(DATADIR, f"ifs_0p1_{RUN}_sounding_sfc.grib2")
+pl_path = os.path.join(DATADIR, f"ifs_0p1_{RUN}_sounding_pl.grib2")
 sp = open_points(sfc_path, shortName="sp")
 s2 = open_points(sfc_path, typeOfLevel="heightAboveGround", level=2)
 s10 = open_points(sfc_path, typeOfLevel="heightAboveGround", level=10)
@@ -342,14 +343,14 @@ for i_site, s in enumerate(SITES):
         wd, ws, ub, vb = layer_mean_wind(p, U, V, p_top=LAYER_TOP)
         layer[s[0]][str(int(h))] = [round(wd, 1), round(ws, 2)] if np.isfinite(ws) else None
         valid = (init + np.timedelta64(int(h), "h")).astype(dt.datetime)
-        csv_rows.append(f"{DATE}00,{valid:%Y%m%d%H},{int(h)},{s[0]},{s[2].split('=', 1)[1].strip()},"
+        csv_rows.append(f"{RUN},{valid:%Y%m%d%H},{int(h)},{s[0]},{s[2].split('=', 1)[1].strip()},"
                         f"{s[3]},{s[4]},{p[0]:.1f},{wd:.1f},{ws:.2f},{ws / 0.514444:.1f},{ub:.2f},{vb:.2f}")
-LAYER_CSV = f"ECMWF_layer_wind_sfc-{LAYER_TOP}hPa_{DATE}00.csv"
+LAYER_CSV = f"ECMWF_layer_wind_sfc-{LAYER_TOP}hPa_{RUN}.csv"
 with open(os.path.join(TXTDIR, LAYER_CSV), "w", encoding="utf-8", newline="") as fh:
     fh.write("\n".join(csv_rows) + "\n")
 print("Layer-mean wind ->", LAYER_CSV)
 
-meta = {"init": f"{DATE}00", "steps": [int(h) for h in steps_h],
+meta = {"init": f"{RUN}", "steps": [int(h) for h in steps_h],
         "layer": {"top": LAYER_TOP, "csv": LAYER_CSV},
         "sites": [{"id": s[0], "name": s[1], "lat": s[3], "lon": s[4],
                    "txt": {str(int(h)): edt_name(i, j) for j, h in enumerate(steps_h)},

@@ -1,7 +1,9 @@
-"""把 figures/{DATE}/ 的圖轉成 WebP 放到 site/runs/{DATE}00/，並重建 site/index.html。
+"""把 figures/{KEY}/ 的圖轉成 WebP 放到 site/runs/{YYYYMMDDHH}/，並重建 site/index.html。
+(KEY: 00Z 為 YYYYMMDD，12Z 為 YYYYMMDD12，見 runid.py)
 
 用法:
-  python3 build_site.py 20261113      加入 / 更新這一報
+  python3 build_site.py 20261113      加入 / 更新這一報 (00Z)
+  python3 build_site.py 2026120712    加入 / 更新 12Z 報
   python3 build_site.py               只重建網頁 (不轉圖)
 
 網站結構:
@@ -26,6 +28,8 @@ import shutil
 import sys
 import zipfile
 
+from runid import key as run_key
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SITE = os.path.join(HERE, "site")
@@ -48,9 +52,8 @@ def to_webp(src, dst, q=88):
     Image.open(src).convert("RGB").save(dst, quality=q, method=6)
 
 
-def add_run(date):
-    figdir = os.path.join(HERE, "figures", date)
-    run = f"{date}00"
+def add_run(run):
+    figdir = os.path.join(HERE, "figures", run_key(run))
     rundir = os.path.join(SITE, "runs", run)
     steps = None
     for key, sub in PRODUCTS.items():
@@ -88,7 +91,7 @@ def add_run(date):
         for old in glob.glob(os.path.join(outdir, "*.webp")):
             os.remove(old)
         for f in sorted(glob.glob(os.path.join(figdir, "sounding", "*.png"))):
-            to_webp(f, os.path.join(outdir, os.path.basename(f)[:-4] + ".webp"), q=90)
+            to_webp(f, os.path.join(outdir, os.path.basename(f)[:-4] + ".webp"), q=80)
         with open(meta, encoding="utf-8") as fh:
             sounding = json.load(fh)
         # 探空文字檔 (.edt.txt) 與整報打包 zip
@@ -118,18 +121,18 @@ def add_run(date):
 
     # 逐 run 比較：有效時間 = 本報初始時間 的前幾報預報 (compare_runs.py 準備的圖)
     compare = []
-    t0 = dt.datetime.strptime(date, "%Y%m%d")
+    t0 = dt.datetime.strptime(run, "%Y%m%d%H")
     for lead in COMPARE_LEADS:
-        old = (t0 - dt.timedelta(hours=lead)).strftime("%Y%m%d")
-        srcs = {key: os.path.join(HERE, "figures", old, sub, f"{sub}_{old}00_f{lead:03d}.png")
+        old = (t0 - dt.timedelta(hours=lead)).strftime("%Y%m%d%H")
+        srcs = {key: os.path.join(HERE, "figures", run_key(old), sub, f"{sub}_{old}_f{lead:03d}.png")
                 for key, sub in PRODUCTS.items()}
         if not all(os.path.exists(s) for s in srcs.values()):
             continue
         for key, src in srcs.items():
             outdir = os.path.join(rundir, "cmp", key)
             os.makedirs(outdir, exist_ok=True)
-            to_webp(src, os.path.join(outdir, f"{old}00_f{lead:03d}.webp"))
-        compare.append({"init": f"{old}00", "lead": lead})
+            to_webp(src, os.path.join(outdir, f"{old}_f{lead:03d}.webp"))
+        compare.append({"init": old, "lead": lead})
     print(f"{run} compare: " + ", ".join(f"{c['init']}+{c['lead']}h" for c in compare))
 
     with open(os.path.join(rundir, "manifest.json"), "w", encoding="utf-8") as fh:
@@ -191,8 +194,10 @@ def build_html():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        add_run(sys.argv[1])
+    args = [a for a in sys.argv[1:] if not a.startswith("-")]
+    if args:
+        from runid import parse
+        add_run(parse(sys.argv)[2])
         if "--run-only" in sys.argv:
             sys.exit()
     prune()

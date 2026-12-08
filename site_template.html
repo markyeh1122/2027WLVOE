@@ -282,7 +282,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
       </div>
       <div class="readout"><span class="tpe" id="cmp-valid"></span><span class="utc" id="cmp-utc"></span></div>
     </div>
-    <p class="cmp-note">同一個有效時間（本報的初始時間），由近到遠排列前幾報的預報。風羽或流線跟上方動畫的設定相同，點圖可放大。</p>
+    <p class="cmp-note">同一個有效時間（本報的初始時間），由近到遠排列前幾報同一時次（00Z 或 12Z）的預報。風羽或流線跟上方動畫的設定相同，點圖可放大。</p>
     <div class="cgrid" id="cgrid"></div>
   </section>
 
@@ -334,7 +334,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   </section>
 
   <div class="foot">
-    <span>資料來源：ECMWF Open Data（Google Cloud），IFS HRES 0.1°，每 3 小時一個時次</span>
+    <span>資料來源：ECMWF Open Data（Google Cloud），IFS HRES 0.1°，00Z 與 12Z（12Z 自 12/1 起），每 3 小時一個時次</span>
     <span>快捷鍵：<kbd>空白</kbd> 播放/暫停 · <kbd>←</kbd><kbd>→</kbd> 切換時次 · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> 切換圖層 · <kbd>W</kbd> 風羽/流線</span>
   </div>
 </div>
@@ -353,7 +353,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function f3(h) { return ("00" + h).slice(-3); }
 
-  var R = null, steps = [], initMs = 0;
+  var R = null, steps = [], initMs = 0, sndValid = null;
   function tpeParts(h) {
     var t = new Date(initMs + (h + 8) * 3600e3); // UTC+8
     return { m: t.getUTCMonth() + 1, d: t.getUTCDate(), w: WK[t.getUTCDay()], h: t.getUTCHours() };
@@ -475,7 +475,10 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
       sTime.appendChild(o);
     });
     if (keepSite && S.sites.some(function (s) { return s.id === keepSite; })) sSite.value = keepSite;
-    if (keepH !== "" && S.steps.indexOf(+keepH) >= 0) sTime.value = keepH;
+    // 換報時保留同一個有效時間 (00Z 報與 12Z 報的探空時間都對齊台北 08 時)
+    var same = S.steps.filter(function (h) { return initMs + h * 3600e3 === sndValid; });
+    if (same.length) sTime.value = same[0];
+    else if (keepH !== "" && S.steps.indexOf(+keepH) >= 0) sTime.value = keepH;
     showSnd();
   }
   function showSnd() {
@@ -483,6 +486,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     var h = +sTime.value, s = S.sites.filter(function (x) { return x.id === sSite.value; })[0];
     $("snd-img").src = base() + "sounding/" + s.id + "_f" + f3(h) + ".webp";
     $("snd-img").alt = s.name + " 預報探空圖 +" + h + " h";
+    sndValid = initMs + h * 3600e3;
     $("snd-info").textContent = s.lat.toFixed(2) + "°N, " + s.lon.toFixed(2) + "°E · UTC " + utcLabel(h);
     try { localStorage.setItem("snd-site", s.id); } catch (e) {}
     updateDl();

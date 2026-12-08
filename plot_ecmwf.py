@@ -22,10 +22,11 @@ import cartopy.crs as ccrs
 import cartopy.feature as cfeature
 from cartopy.mpl.ticker import LongitudeFormatter, LatitudeFormatter
 
-DATE = sys.argv[1] if len(sys.argv) > 1 else dt.datetime.utcnow().strftime("%Y%m%d")
+from runid import parse  # noqa: E402
+DATE, HH, RUN, KEY = parse(sys.argv)  # 例: 20261207 (00Z) 或 2026120712 (12Z)
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATADIR = os.path.join(HERE, "data", DATE)
-OUTDIR = os.path.join(HERE, "figures", DATE)
+DATADIR = os.path.join(HERE, "data", KEY)
+OUTDIR = os.path.join(HERE, "figures", KEY)
 # 風羽版: mslp_10m/, 850hPa/   流線版: mslp_10m_stream/, 850hPa_stream/   低雲版: mslp_lcc/
 for _d in ("mslp_10m", "850hPa", "mslp_10m_stream", "850hPa_stream", "mslp_lcc"):
     os.makedirs(os.path.join(OUTDIR, _d), exist_ok=True)
@@ -65,12 +66,12 @@ def open_grib(path, **filt):
                   longitude=slice(LON0 - eps, LON1 + eps)).load()
 
 
-_sfc_path = os.path.join(DATADIR, f"ifs_0p1_{DATE}00_sfc.grib2")
+_sfc_path = os.path.join(DATADIR, f"ifs_0p1_{RUN}_sfc.grib2")
 sfc = xr.merge([open_grib(_sfc_path, shortName="msl"),
                 open_grib(_sfc_path, typeOfLevel="heightAboveGround", level=10),
                 open_grib(_sfc_path, shortName="lcc")],
                compat="override")
-pl = open_grib(os.path.join(DATADIR, f"ifs_0p1_{DATE}00_pl850.grib2"),
+pl = open_grib(os.path.join(DATADIR, f"ifs_0p1_{RUN}_pl850.grib2"),
                typeOfLevel="isobaricInhPa")
 
 lon, lat = sfc.longitude.values, sfc.latitude.values
@@ -181,14 +182,14 @@ for i, h in enumerate(steps_h):
     gh = pl.gh.isel(step=i).values
     u8, v8 = pl.u.isel(step=i).values, pl.v.isel(step=i).values
     make_figure(msl, u10, v10, h, "MSLP, 10 m wind and low cloud", 1, "hPa", "Low cloud cover (%)",
-                os.path.join(OUTDIR, "mslp_lcc", f"mslp_lcc_{DATE}00_f{h:03d}.png"),
+                os.path.join(OUTDIR, "mslp_lcc", f"mslp_lcc_{RUN}_f{h:03d}.png"),
                 cloud=sfc.lcc.isel(step=i).values)
     for style, sfx, w in (("barb", "", "wind"), ("stream", "_stream", "streamlines")):
         make_figure(msl, u10, v10, h, f"MSLP and 10 m {w}", 1, "hPa", "Wind speed (kt)",
-                    os.path.join(OUTDIR, f"mslp_10m{sfx}", f"mslp_10m{sfx}_{DATE}00_f{h:03d}.png"),
+                    os.path.join(OUTDIR, f"mslp_10m{sfx}", f"mslp_10m{sfx}_{RUN}_f{h:03d}.png"),
                     style=style, wind_name="10 m wind")
         make_figure(gh, u8, v8, h, f"850 hPa height and {w}", 10, "gpm", "Wind speed (kt)",
-                    os.path.join(OUTDIR, f"850hPa{sfx}", f"850hPa{sfx}_{DATE}00_f{h:03d}.png"),
+                    os.path.join(OUTDIR, f"850hPa{sfx}", f"850hPa{sfx}_{RUN}_f{h:03d}.png"),
                     style=style, wind_name="850 hPa wind")
     print(f"f{h:03d} done")
 
@@ -196,7 +197,7 @@ print("Figures saved to", OUTDIR)
 
 # 畫完後刪除原始 GRIB2 以節省空間 (要保留請設 KEEP_GRIB=1)
 if os.environ.get("KEEP_GRIB") != "1":
-    for _f in (_sfc_path, os.path.join(DATADIR, f"ifs_0p1_{DATE}00_pl850.grib2")):
+    for _f in (_sfc_path, os.path.join(DATADIR, f"ifs_0p1_{RUN}_pl850.grib2")):
         if os.path.exists(_f):
             os.remove(_f)
             print("Deleted", _f)
