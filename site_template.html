@@ -180,6 +180,23 @@ h2 { margin: 0; font-size: 1.15rem; font-weight: 700; letter-spacing: 0.02em; }
 .dlmsg { font-size: 0.85rem; color: var(--muted); }
 .sheet.snd { aspect-ratio: 1056 / 1100; max-width: min(860px, max(320px, calc((100vh - 200px) * 0.96))); }
 @media (max-width: 760px) { .sheet.snd { max-width: 100%; } }
+/* 地面–925 hPa 整層平均風 */
+.lw { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; max-width: 640px; }
+.lw-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 6px; }
+.lw-head h3 { margin: 0; font-size: 0.98rem; }
+.lw-head small { color: var(--muted); font-size: 0.8rem; }
+.lw table { width: 100%; border-collapse: collapse; font: 0.9rem var(--font-data); }
+.lw th { font: 500 0.8rem var(--font-body); color: var(--muted); text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.lw th:first-child, .lw td:first-child { text-align: left; font-family: var(--font-body); }
+.lw td { text-align: right; padding: 5px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.lw tr:last-child td { border-bottom: 0; }
+.lw tbody tr { cursor: pointer; }
+.lw tbody tr:hover td { background: var(--accent-soft); }
+.lw tbody tr[aria-selected="true"] td { background: var(--accent-soft); font-weight: 600; }
+.lw .arw { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; fill: var(--accent); }
+.lw-foot { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin-top: 6px; font-size: 0.8rem; color: var(--muted); }
+.lw-foot a { color: var(--accent); }
+@media (max-width: 520px) { .lw td:first-child { white-space: normal; } .lw .kt { display: none; } }
 .foot { color: var(--muted); font-size: 0.82rem; display: flex; flex-wrap: wrap; gap: 4px 18px; }
 kbd {
   font: 0.75rem var(--font-data); border: 1px solid var(--line); border-bottom-width: 2px;
@@ -298,6 +315,20 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
       </button>
       <span class="dlname" id="dl-name"></span>
       <span class="dlmsg" id="dl-msg" role="status"></span>
+    </div>
+    <div class="lw" id="lw" hidden>
+      <div class="lw-head">
+        <h3>地面–925 hPa 整層平均風</h3>
+        <small id="lw-time"></small>
+      </div>
+      <table>
+        <thead><tr><th scope="col">地點</th><th scope="col">風向 (°)</th><th scope="col">風速 (m/s)</th><th scope="col" class="kt">風速 (kt)</th></tr></thead>
+        <tbody id="lw-body"></tbody>
+      </table>
+      <div class="lw-foot">
+        <span>氣壓加權向量平均；箭頭指向風的去向，點一列可切換探空圖</span>
+        <a id="lw-csv" href="#" download>下載本報全部時間 (CSV)</a>
+      </div>
     </div>
     <div class="sheets"><div class="sheet snd"><img id="snd-img" alt="預報探空圖"></div></div>
   </section>
@@ -455,7 +486,33 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     $("snd-info").textContent = s.lat.toFixed(2) + "°N, " + s.lon.toFixed(2) + "°E · UTC " + utcLabel(h);
     try { localStorage.setItem("snd-site", s.id); } catch (e) {}
     updateDl();
+    showLayer();
   }
+
+  // ---- 地面–925 hPa 整層平均風 (5 個點，目前選的時間) ----
+  function showLayer() {
+    var S = R.sounding, L = S && S.layer;
+    $("lw").hidden = !L;
+    if (!L) return;
+    var h = String(+sTime.value), t = tpeParts(+h), body = $("lw-body");
+    $("lw-time").textContent = "台北 " + t.m + "/" + t.d + " " + pad(t.h) + ":00 · UTC " + utcLabel(+h);
+    body.innerHTML = "";
+    S.sites.forEach(function (s) {
+      var v = s.layer && s.layer[h], tr = document.createElement("tr");
+      tr.setAttribute("aria-selected", String(s.id === sSite.value));
+      var dir = v ? Math.round(v[0]) : null;
+      var arrow = v ? '<svg class="arw" viewBox="0 0 16 16" aria-hidden="true" style="transform:rotate(' + (v[0] + 180) +
+        'deg)"><path d="M8 1l4.5 6H9.5v8h-3V7H3.5z"/></svg>' : "";
+      tr.innerHTML = "<td></td><td>" + (v ? arrow + pad3(dir) : "—") + "</td><td>" + (v ? v[1].toFixed(1) : "—") +
+        '</td><td class="kt">' + (v ? (v[1] / 0.514444).toFixed(1) : "—") + "</td>";
+      tr.firstChild.textContent = s.name;
+      tr.addEventListener("click", function () { sSite.value = s.id; showSnd(); });
+      body.appendChild(tr);
+    });
+    var a = $("lw-csv");
+    a.href = "runs/" + R.init + "/txt/" + L.csv; a.setAttribute("download", L.csv);
+  }
+  function pad3(n) { return ("00" + n).slice(-3); }
   sSite.addEventListener("change", showSnd);
   sTime.addEventListener("change", showSnd);
 

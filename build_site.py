@@ -105,6 +105,15 @@ def add_run(date):
                     zf.write(t, os.path.basename(t))
             sounding["zip"] = zname
             print(f"{run} sounding txt: {len(txts)} files + {zname}")
+        # 地面–925 hPa 整層平均風 (CSV，給其他程式畫圖與比較用)
+        lay = sounding.get("layer") or {}
+        if lay.get("csv"):
+            src = os.path.join(figdir, "sounding", "txt", lay["csv"])
+            if os.path.exists(src):
+                os.makedirs(os.path.join(rundir, "txt"), exist_ok=True)
+                shutil.copy2(src, os.path.join(rundir, "txt"))
+            else:
+                sounding.pop("layer", None)
         print(f"{run} sounding: {len(sounding['sites'])} sites x {len(sounding['steps'])} times")
 
     # 逐 run 比較：有效時間 = 本報初始時間 的前幾報預報 (compare_runs.py 準備的圖)

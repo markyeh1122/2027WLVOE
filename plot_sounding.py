@@ -329,9 +329,31 @@ for i_site in range(len(SITES)):
         write_edt(i_site, i_step)
         print(SITES[i_site][0], f"f{int(steps_h[i_step]):03d} done")
 
+# ---- 地面到 925 hPa 的整層平均風 (氣壓加權向量平均，見 layer_wind.py) ----
+from layer_wind import layer_mean_wind  # noqa: E402
+
+LAYER_TOP = 925
+layer = {}
+csv_rows = ["init_utc,valid_utc,lead_h,site,name,lat,lon,psfc_hPa,wdir_deg,wspd_ms,wspd_kt,u_ms,v_ms"]
+for i_site, s in enumerate(SITES):
+    layer[s[0]] = {}
+    for i_step, h in enumerate(steps_h):
+        p, T, Td, U, V, z, gh = sounding(i_site, i_step)
+        wd, ws, ub, vb = layer_mean_wind(p, U, V, p_top=LAYER_TOP)
+        layer[s[0]][str(int(h))] = [round(wd, 1), round(ws, 2)] if np.isfinite(ws) else None
+        valid = (init + np.timedelta64(int(h), "h")).astype(dt.datetime)
+        csv_rows.append(f"{DATE}00,{valid:%Y%m%d%H},{int(h)},{s[0]},{s[2].split('=', 1)[1].strip()},"
+                        f"{s[3]},{s[4]},{p[0]:.1f},{wd:.1f},{ws:.2f},{ws / 0.514444:.1f},{ub:.2f},{vb:.2f}")
+LAYER_CSV = f"ECMWF_layer_wind_sfc-{LAYER_TOP}hPa_{DATE}00.csv"
+with open(os.path.join(TXTDIR, LAYER_CSV), "w", encoding="utf-8", newline="") as fh:
+    fh.write("\n".join(csv_rows) + "\n")
+print("Layer-mean wind ->", LAYER_CSV)
+
 meta = {"init": f"{DATE}00", "steps": [int(h) for h in steps_h],
+        "layer": {"top": LAYER_TOP, "csv": LAYER_CSV},
         "sites": [{"id": s[0], "name": s[1], "lat": s[3], "lon": s[4],
-                   "txt": {str(int(h)): edt_name(i, j) for j, h in enumerate(steps_h)}}
+                   "txt": {str(int(h)): edt_name(i, j) for j, h in enumerate(steps_h)},
+                   "layer": layer[s[0]]}
                   for i, s in enumerate(SITES)]}
 with open(os.path.join(OUTDIR, "sounding_meta.json"), "w", encoding="utf-8") as fh:
     json.dump(meta, fh, ensure_ascii=False, indent=1)
