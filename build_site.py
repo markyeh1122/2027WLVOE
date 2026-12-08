@@ -28,7 +28,7 @@ import shutil
 import sys
 import zipfile
 
-from runid import key as run_key
+from runid import key as run_key, compare_target
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -40,7 +40,6 @@ PRODUCTS = {"mslp": "mslp_10m", "850": "850hPa",                  # 風羽
 # 只放動畫、不做逐 run 比較，精簡版時整個刪除；畫質略低以節省網站容量
 EXTRA = {"lcc": "mslp_lcc"}                                       # 海平面氣壓 + 10 m 風 + 低雲
 EXTRA_Q = 80
-COMPARE_LEADS = [24, 48, 72, 96, 120]
 KEEP_FULL = int(os.environ.get("KEEP_FULL", 14))
 KEEP_LITE = int(os.environ.get("KEEP_LITE", 30))
 # 網站起始日：比這天早的報從網站移除 (完整封存仍在 GitHub Releases 與本機 archive)
@@ -121,9 +120,9 @@ def add_run(run):
 
     # 逐 run 比較：有效時間 = 本報初始時間 的前幾報預報 (compare_runs.py 準備的圖)
     compare = []
-    t0 = dt.datetime.strptime(run, "%Y%m%d%H")
-    for lead in COMPARE_LEADS:
-        old = (t0 - dt.timedelta(hours=lead)).strftime("%Y%m%d%H")
+    # 有效時間一律為 00Z (台北 08 時)：00Z 報 = 本報初始時間；12Z 報 = 12 h 後
+    cmp_valid, pairs = compare_target(run)
+    for old, lead in pairs:
         srcs = {key: os.path.join(HERE, "figures", run_key(old), sub, f"{sub}_{old}_f{lead:03d}.png")
                 for key, sub in PRODUCTS.items()}
         if not all(os.path.exists(s) for s in srcs.values()):
@@ -136,7 +135,8 @@ def add_run(run):
     print(f"{run} compare: " + ", ".join(f"{c['init']}+{c['lead']}h" for c in compare))
 
     with open(os.path.join(rundir, "manifest.json"), "w", encoding="utf-8") as fh:
-        json.dump({"init": run, "steps": steps, "extra": extra, "sounding": sounding, "compare": compare},
+        json.dump({"init": run, "steps": steps, "extra": extra, "sounding": sounding, "compare": compare,
+                   "cmp_valid": cmp_valid},
                   fh, ensure_ascii=False)
 
 

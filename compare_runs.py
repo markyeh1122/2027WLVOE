@@ -2,7 +2,8 @@
 
 例：本報 2026-11-13 00Z → 需要
     11/12 00Z +24h、11/11 +48h、11/10 +72h、11/09 +96h、11/08 +120h
-    本報 12Z 時則用前幾天的 12Z 報 (12/07 12Z → 12/06 12Z +24h …)
+    本報 12Z 時，有效時間改為 12 h 後的 00Z (台北早上 08 時)：
+    12/07 12Z → 12/08 00Z：12/07 12Z +12h、12/06 12Z +36h … 12/03 12Z +108h
 已經有圖的就直接用，沒有的才只下載那一個時次再畫 (地面 + 850 hPa，風羽與流線)。
 
 用法: python3 compare_runs.py 20261113  (或 2026120712)
@@ -15,15 +16,14 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from runid import parse, key  # noqa: E402
+from runid import parse, key, compare_target  # noqa: E402
 DATE, HH, RUN, KEY = parse(sys.argv)
-LEADS = [24, 48, 72, 96, 120]
 SUBS = ["mslp_10m", "850hPa", "mslp_10m_stream", "850hPa_stream"]
 
-t0 = dt.datetime.strptime(RUN, "%Y%m%d%H")
+VALID, PAIRS = compare_target(RUN)
+print(f"比較的有效時間: {VALID[:8]} {VALID[8:]}Z")
 need = {}
-for lead in LEADS:
-    run = (t0 - dt.timedelta(hours=lead)).strftime("%Y%m%d%H")
+for run, lead in PAIRS:
     have = all(os.path.exists(os.path.join(HERE, "figures", key(run), sub, f"{sub}_{run}_f{lead:03d}.png"))
                for sub in SUBS)
     print(f"{run[:8]} {run[8:]}Z +{lead}h:", "已有圖" if have else "需要下載")

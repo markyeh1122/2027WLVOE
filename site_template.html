@@ -282,7 +282,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
       </div>
       <div class="readout"><span class="tpe" id="cmp-valid"></span><span class="utc" id="cmp-utc"></span></div>
     </div>
-    <p class="cmp-note">同一個有效時間（本報的初始時間），由近到遠排列前幾報同一時次（00Z 或 12Z）的預報。風羽或流線跟上方動畫的設定相同，點圖可放大。</p>
+    <p class="cmp-note">同一個有效時間（台北早上 08 時：00Z 報為本報初始時間，12Z 報為 12 小時後），由近到遠排列前幾報同一時次（00Z 或 12Z）的預報；分析場為該時間 00Z 報的初始場。風羽或流線跟上方動畫的設定相同，點圖可放大。</p>
     <div class="cgrid" id="cgrid"></div>
   </section>
 
@@ -600,7 +600,10 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   function cmpKey() { return cmpProd + (wind === "stream" ? "_s" : ""); }
   function cmpItems() {
     var C = (R && R.compare) || [];
-    var items = [{ ana: true, init: R.init, lead: 0, src: base() + cmpKey() + "/f000.webp" }];
+    var V = R.cmp_valid || R.init, items = [];
+    // 分析場：有效時間那一報 (00Z) 的初始場；12Z 報要等下一報 00Z 出來才有
+    if (RUNS.some(function (x) { return x.init === V; }))
+      items.push({ ana: true, init: V, lead: 0, src: "runs/" + V + "/img/" + cmpKey() + "/f000.webp" });
     C.forEach(function (c) {
       items.push({ init: c.init, lead: c.lead,
         src: "runs/" + R.init + "/cmp/" + cmpKey() + "/" + c.init + "_f" + f3(c.lead) + ".webp" });
@@ -617,9 +620,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     document.querySelectorAll("[data-cmp]").forEach(function (b) {
       b.setAttribute("aria-pressed", String(b.dataset.cmp === cmpProd));
     });
-    var t = tpeParts(0);
+    var vh = (runMs({ init: R.cmp_valid || R.init }) - initMs) / 3600e3, t = tpeParts(vh);
     $("cmp-valid").textContent = "有效時間 台北 " + t.m + "/" + t.d + "（" + t.w + "）" + pad(t.h) + ":00";
-    $("cmp-utc").textContent = "UTC " + utcLabel(0);
+    $("cmp-utc").textContent = "UTC " + utcLabel(vh);
     var grid = $("cgrid"); grid.innerHTML = "";
     cmpItems().forEach(function (it) {
       var fig = document.createElement("figure"), cap = document.createElement("figcaption"),
