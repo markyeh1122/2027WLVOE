@@ -8,12 +8,13 @@
     <string>/usr/bin/python3</string>
     <string>/Users/chih-chun/Library/Application Support/2027WLVOE/sync_archive.py</string>
   </array>
-  <!-- 每天 09:00 (12Z 報) 與 21:00、23:30 (00Z 報) (本機時間)；錯過時 (闔上/關機) 在下次喚醒時補跑 -->
+  <!-- 每天 (本機時間)：08:05、20:05 檢查 GitHub 是否漏跑；10:00 下載封存 (雲端硬碟自動同步)。
+       錯過時 (闔上/關機) 在下次喚醒時補跑 -->
   <key>StartCalendarInterval</key>
   <array>
-    <dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer></dict>
-    <dict><key>Hour</key><integer>21</integer><key>Minute</key><integer>0</integer></dict>
-    <dict><key>Hour</key><integer>23</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>5</integer></dict>
   </array>
   <!-- 登入時也跑一次，補齊關機期間漏掉的報 -->
   <key>RunAtLoad</key><true/>

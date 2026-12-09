@@ -6,7 +6,10 @@
 下載只用 Python 標準函式庫，不需要登入。
 
 ~/2027WLVOE_archive 由 Google 雲端硬碟電腦版直接同步到雲端 (網站封存區有分享連結)。
-排程 (launchd)：每天 09:00 (抓 12Z 報) 與 21:00、23:30 (抓 00Z 報)。
+排程 (launchd)：
+  10:00        下載 (雲端硬碟同步)：把前一晚的 00Z 與當天早上的 12Z 封存下載到本機
+  08:05、20:05 只檢查：GitHub 排程 (08:00 畫 12Z、20:00 畫 00Z) 漏跑時從本機啟動
+  登入時       下載一次，補齊關機期間漏掉的報
 
 用法: python3 sync_archive.py
 輸出: ~/2027WLVOE_archive/{YYYYMMDDHH}/ (桌面 2027WLVOE/archive 是它的捷徑)
@@ -96,6 +99,12 @@ def trigger_if_missing(rels):
     missing = [r for r in expected_runs(dt.datetime.now(dt.timezone.utc)) if r not in have]
     if not missing:
         return
+    busy = subprocess.run([GH, "run", "list", "-R", REPO, "-w", "daily.yml", "-L", "5",
+                           "--json", "status", "--jq", '[.[] | select(.status != "completed")] | length'],
+                          capture_output=True, text=True, timeout=60)
+    if busy.returncode == 0 and busy.stdout.strip() not in ("", "0"):
+        log(f"{', '.join(missing)} 尚未產生，GitHub 流程正在執行中，不重複啟動")
+        return
     r = subprocess.run([GH, "workflow", "run", "daily.yml", "-R", REPO],
                        capture_output=True, text=True, timeout=60)
     if r.returncode == 0:
@@ -111,6 +120,13 @@ def main():
     except Exception as e:  # 沒網路等情況：記錄後結束，下次再補
         log(f"無法取得 Releases 清單：{e}")
         return 1
+    # 08 時與 20 時的排程只做「漏跑檢查」，下載留到 10:00 (加 --download 可強制下載)
+    if dt.datetime.now().hour in (8, 20) and "--download" not in sys.argv:
+        try:
+            trigger_if_missing(rels)
+        except Exception as e:
+            log(f"檢查/啟動 GitHub 流程失敗：{e}")
+        return 0
     new = 0
     for rel in sorted(rels, key=lambda r: r["tag_name"]):
         tag = rel["tag_name"]
