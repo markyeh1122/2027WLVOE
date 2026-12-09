@@ -203,6 +203,9 @@ h2 { margin: 0; font-size: 1.15rem; font-weight: 700; letter-spacing: 0.02em; }
 .arc .on { color: var(--muted); font-size: 0.75rem; margin-left: 4px; }
 .arc tbody tr { cursor: default; }
 @media (max-width: 520px) { .lw td:first-child { white-space: normal; } .lw .kt { display: none; } }
+/* AI 局地環流 vs EC */
+.lf-img { background: var(--sheet); border-radius: 6px; overflow: hidden; max-width: 1100px; }
+.lf-img img { display: block; width: 100%; height: auto; cursor: zoom-in; }
 .foot { color: var(--muted); font-size: 0.82rem; display: flex; flex-wrap: wrap; gap: 4px 18px; }
 kbd {
   font: 0.75rem var(--font-data); border: 1px solid var(--line); border-bottom-width: 2px;
@@ -348,6 +351,20 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
         <tbody id="arc-body"></tbody>
       </table>
     </div>
+  </section>
+
+  <section class="panel" aria-labelledby="lf-h" id="localflow" hidden>
+    <div class="strip">
+      <h2 id="lf-h">EC 與 AI 局地環流比較</h2>
+      <div class="pickers">
+        <label for="lf-time">時間
+          <select id="lf-time"></select>
+        </label>
+      </div>
+      <div class="readout"><span class="utc" id="lf-info"></span></div>
+    </div>
+    <p class="arc-note">左：ECMWF IFS 10 m 風場；右：AI-TaiwanVVM 局地環流模式，以 <span id="lf-site"></span> 地面–925 hPa 整層平均風（見上方探空區的表格）為上游風驅動。兩邊共用同一個風速色階，黑線為台灣海岸線，點圖可放大。</p>
+    <div class="lf-img"><img id="lf-img" alt="EC 與 AI 局地環流比較圖"></div>
   </section>
 
   <div class="foot">
@@ -698,6 +715,38 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     $("archive").hidden = false;
   }).catch(function () {});
 
+  // ---- EC 與 AI 局地環流比較 ----
+  var lfSel = $("lf-time");
+  function buildLocalFlow() {
+    var L = R.localflow;
+    $("localflow").hidden = !(L && L.items && L.items.length);
+    if ($("localflow").hidden) return;
+    var keep = lfSel.value;
+    lfSel.innerHTML = "";
+    L.items.forEach(function (it) {
+      var t = tpeParts(it.lead), o = document.createElement("option");
+      o.value = it.lead;
+      o.textContent = t.m + "/" + t.d + "（" + t.w + "）" + pad(t.h) + " 時" + (it.lead === 0 ? " · 初始場" : " · +" + it.lead + " h");
+      lfSel.appendChild(o);
+    });
+    // 預設跟探空區同一個有效時間
+    var same = L.items.filter(function (it) { return initMs + it.lead * 3600e3 === sndValid; });
+    if (same.length) lfSel.value = same[0].lead;
+    else if (keep !== "" && L.items.some(function (it) { return String(it.lead) === keep; })) lfSel.value = keep;
+    $("lf-site").textContent = L.name === "46695" ? "彭佳嶼 (46695)" : L.name;
+    showLocalFlow();
+  }
+  function showLocalFlow() {
+    var L = R.localflow; if (!L) return;
+    var h = +lfSel.value, it = L.items.filter(function (x) { return x.lead === h; })[0];
+    $("lf-img").src = base() + "localflow/f" + f3(h) + ".webp";
+    $("lf-info").textContent = "上游風 " + pad3(Math.round(it.wd)) + "° " + it.ws.toFixed(1) + " m/s · UTC " + utcLabel(h);
+  }
+  lfSel.addEventListener("change", showLocalFlow);
+  $("lf-img").addEventListener("click", function () {
+    $("lb-img").src = $("lf-img").src; $("lb-img").alt = $("lf-img").alt; $("lightbox").hidden = false; $("lb-close").focus();
+  });
+
   // ---- 切換初始時間 ----
   function setRun(init) {
     var r = RUNS.filter(function (x) { return x.init === init; })[0] || RUNS[0];
@@ -710,7 +759,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     $("meta").textContent = "ECMWF IFS 0.1° · 0–" + (steps[steps.length - 1] || 0) + " h · 21–26°N, 118–125°E";
     slider.max = Math.max(0, steps.length - 1);
     idx = Math.max(0, steps.indexOf(keepH));
-    buildTicks(); buildSheets(); render(); buildCompare(); buildSounding(); preload();
+    buildTicks(); buildSheets(); render(); buildCompare(); buildSounding(); buildLocalFlow(); preload();
     if (location.hash !== "#run-" + r.init) {
       try { history.replaceState(null, "", "#run-" + r.init); } catch (e) {}
     }

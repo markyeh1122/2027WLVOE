@@ -138,6 +138,10 @@ jobs:
           python plot_ecmwf.py "$RUN"
           python plot_sounding.py "$RUN"
 
+      - name: AI 局地環流 (彭佳嶼平均風驅動) 與 EC 比較
+        continue-on-error: true   # 失敗不影響其他產品，網頁會自動不顯示這一區
+        run: python work/local_flow_ec.py "$RUN"
+
       - name: 逐 run 比較
         run: python compare_runs.py "$RUN"
 

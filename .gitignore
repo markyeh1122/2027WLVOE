@@ -4,3 +4,7 @@ figures/
 site/
 .DS_Store
 archive
+
+.venv/
+work_backup_*/
+work/output/

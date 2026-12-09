@@ -14,3 +14,5 @@ dependencies:
   - pip
   - pip:
       - ecmwf-opendata
+      - --extra-index-url https://download.pytorch.org/whl/cpu
+      - torch   # AI 局地環流模式 (work/local_flow_ec.py)，CPU 版

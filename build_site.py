@@ -10,7 +10,7 @@
   site/index.html            完整網頁 (可直接開啟或放到靜態網頁空間)
   site/artifact.html         給 Claude Artifact 發佈用
   site/runs/{YYYYMMDDHH}/manifest.json
-  site/runs/{YYYYMMDDHH}/img/{mslp,850,mslp_s,850_s,sounding}/*.webp
+  site/runs/{YYYYMMDDHH}/img/{mslp,850,mslp_s,850_s,sounding,localflow}/*.webp
 網頁的「初始時間」選單會列出 site/runs/ 底下所有的報。
 
 保留規則 (以網站上最新一報為基準，可用環境變數調整)：
@@ -118,6 +118,21 @@ def add_run(run):
                 sounding.pop("layer", None)
         print(f"{run} sounding: {len(sounding['sites'])} sites x {len(sounding['steps'])} times")
 
+    # AI 局地環流 vs EC 10 m 風 (work/local_flow_ec.py 產生)
+    localflow = None
+    lfmeta = os.path.join(figdir, "localflow", "localflow_meta.json")
+    outdir = os.path.join(rundir, "img", "localflow")
+    shutil.rmtree(outdir, ignore_errors=True)
+    if os.path.exists(lfmeta):
+        with open(lfmeta, encoding="utf-8") as fh:
+            localflow = json.load(fh)
+        os.makedirs(outdir)
+        for it in localflow["items"]:
+            src = os.path.join(figdir, "localflow", f"localflow_{run}_f{it['lead']:03d}.png")
+            if os.path.exists(src):
+                to_webp(src, os.path.join(outdir, f"f{it['lead']:03d}.webp"), q=80)
+        print(f"{run} localflow: {len(localflow['items'])} times ({localflow['name']})")
+
     # 逐 run 比較：有效時間 = 本報初始時間 的前幾報預報 (compare_runs.py 準備的圖)
     compare = []
     # 有效時間一律為 00Z (台北 08 時)：00Z 報 = 本報初始時間；12Z 報 = 12 h 後
@@ -136,7 +151,7 @@ def add_run(run):
 
     with open(os.path.join(rundir, "manifest.json"), "w", encoding="utf-8") as fh:
         json.dump({"init": run, "steps": steps, "extra": extra, "sounding": sounding, "compare": compare,
-                   "cmp_valid": cmp_valid},
+                   "cmp_valid": cmp_valid, "localflow": localflow},
                   fh, ensure_ascii=False)
 
 
