@@ -5,12 +5,17 @@
 若今天的報還沒產生 (GitHub 排程沒觸發)，會用本機已登入的 gh 啟動 GitHub 流程。
 下載只用 Python 標準函式庫，不需要登入。
 
-用法: python3 sync_archive.py
+下載完後會把每一報複製到 Google 雲端硬碟的「我的雲端硬碟/2027WLVOE_archive」
+(需安裝 Google 雲端硬碟電腦版；資料夾已設為「知道連結的使用者」可檢視，網站封存區有連結)。
+
+用法: python3 sync_archive.py              下載 + 複製到雲端硬碟
+      python3 sync_archive.py --drive-only 只複製到雲端硬碟
 輸出: ~/2027WLVOE_archive/{YYYYMMDDHH}/ (桌面 2027WLVOE/archive 是它的捷徑)
        (img/、cmp/、txt/、manifest.json)
       archive/sync.log      執行紀錄
 """
 import datetime as dt
+import glob
 import json
 import os
 import shutil
@@ -24,6 +29,10 @@ REPO = "markyeh1122/2027WLVOE"
 HERE = os.path.dirname(os.path.abspath(__file__))
 # launchd 排程無法讀寫「桌面」(macOS 隱私保護)，所以實際存在家目錄，桌面資料夾內的 archive 是捷徑
 ARCHIVE = os.environ.get("WLVOE_ARCHIVE", os.path.expanduser("~/2027WLVOE_archive"))
+# Google 雲端硬碟電腦版的本機資料夾 (中文介面為「我的雲端硬碟」，英文為「My Drive」)
+DRIVE_DIR = os.environ.get("WLVOE_DRIVE") or next(iter(sorted(
+    glob.glob(os.path.expanduser("~/Library/CloudStorage/GoogleDrive-*/我的雲端硬碟/2027WLVOE_archive"))
+    + glob.glob(os.path.expanduser("~/Library/CloudStorage/GoogleDrive-*/My Drive/2027WLVOE_archive")))), "")
 UA = {"User-Agent": "forecast-archive-sync", "Accept": "application/vnd.github+json"}
 
 
@@ -87,7 +96,46 @@ def trigger_if_missing(rels):
         log(f"{today}00 尚未產生，但無法啟動 GitHub 流程：{(r.stderr or r.stdout).strip()}")
 
 
+def stamp_of(d):
+    p = os.path.join(d, ".release_updated")
+    if not os.path.exists(p):
+        return None
+    with open(p) as fh:
+        return fh.read().strip()
+
+
+def copy_to_drive():
+    """把本機 archive 的每一報複製到雲端硬碟資料夾 (沒有或版本較舊的才複製)。"""
+    if not DRIVE_DIR or not os.path.isdir(DRIVE_DIR):
+        log("找不到 Google 雲端硬碟的 2027WLVOE_archive 資料夾，略過上傳")
+        return
+    n = 0
+    for run in sorted(d for d in os.listdir(ARCHIVE) if d.isdigit()):
+        src, dst = os.path.join(ARCHIVE, run), os.path.join(DRIVE_DIR, run)
+        if not os.path.exists(os.path.join(src, "manifest.json")):
+            continue
+        if os.path.exists(os.path.join(dst, "manifest.json")) and stamp_of(dst) == stamp_of(src):
+            continue
+        tmp = dst + ".copying"
+        try:
+            shutil.rmtree(tmp, ignore_errors=True)
+            shutil.copytree(src, tmp)
+            if os.path.exists(dst):
+                shutil.rmtree(dst)
+            os.rename(tmp, dst)
+            n += 1
+        except Exception as e:
+            log(f"{run}: 複製到雲端硬碟失敗，下次再試 ({e})")
+            shutil.rmtree(tmp, ignore_errors=True)
+            return
+    log(f"雲端硬碟：複製 {n} 報 (由 Google 雲端硬碟電腦版在背景上傳)")
+
+
 def main():
+    if "--drive-only" in sys.argv:
+        os.makedirs(ARCHIVE, exist_ok=True)
+        copy_to_drive()
+        return 0
     os.makedirs(ARCHIVE, exist_ok=True)
     try:
         rels = releases()
@@ -136,6 +184,10 @@ def main():
         trigger_if_missing(rels)
     except Exception as e:
         log(f"檢查/啟動 GitHub 流程失敗：{e}")
+    try:
+        copy_to_drive()
+    except Exception as e:
+        log(f"複製到雲端硬碟失敗：{e}")
     log(f"完成：新增/更新 {new} 報，本機共 {sum(1 for d in os.listdir(ARCHIVE) if d.isdigit())} 報")
     return 0
 
