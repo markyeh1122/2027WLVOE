@@ -11,8 +11,9 @@
     figures/{KEY}/sounding/txt/ECMWF_layer_wind_sfc-925hPa_{RUN}.csv  (plot_sounding.py 產生)
     data/{KEY}/ifs_0p1_{RUN}_sfc.grib2                                 (download_ecmwf.py 產生；沒有則只畫 AI)
 輸出 (預設 figures/{KEY}/localflow/):
-    ec_f{lead}.png                EC 10 m 風 (內插到 AI 模式的 2 km 網格)
-    ai_{site}_f{lead}.png         以該點平均風為上游風的 AI 局地環流 (紅星為上游點，在範圍內才標)
+    ec_f{lead}.png / ec_s_f{lead}.png              EC 10 m 風 (內插到 AI 模式的 2 km 網格)，風羽 / 流線
+    ai_{site}_f{lead}.png / ai_{site}_s_f{lead}.png 以該點平均風為上游風的 AI 局地環流，風羽 / 流線
+    (樣式同網站上方天氣圖：風速底色 kt；紅星為上游點，在範圍內才標)
     localflow_meta.json           每個時間各點的上游風向風速 (build_site.py 讀取)
     --npy 時另存 ai_{site}_f{lead}.npy (2, 320, 320)
 """
@@ -38,7 +39,6 @@ MODEL = os.path.join(HERE, "leevortex.vae64x64_ldim2_b0.0100_1125_t6to54_seed3_n
 THD = 9
 XS, XE, YS, YE = 18, 338, 133, 453
 STEP = 5
-VMAX = 12.0   # 比較圖兩邊共用的風速色階上限 (m/s)
 
 
 class LocalFlow:
@@ -86,17 +86,68 @@ def tpe(valid):
     return t.strftime("%m/%d %H LST")
 
 
-def panel(lf, data, path, ltitle, rtitle, mark=None):
-    """畫一張流線圖 (含水平色階)，mark=(lat, lon) 時在圖上標出上游點 (在範圍內才畫)。"""
-    fig, ax = plt.subplots(figsize=(6, 7))
-    s = plotStreamLine(ax, lf.topo, data, "", rtitle, ltitle, vmax=VMAX)
+# ---- 與網站上方天氣圖相同的樣式 (plot_ecmwf.py)：風速底色 (kt) + 風羽或流線 ----
+from matplotlib.colors import LinearSegmentedColormap, BoundaryNorm  # noqa: E402
+import matplotlib.patheffects as pe  # noqa: E402
+MS2KT = 1.0 / 0.514444
+INK, MUTED, FRAME = "#1d2b3a", "#5b6b7b", "#a9b4bf"
+LEVELS = [0, 2, 4, 6, 8, 10, 12, 15, 20, 25, 30, 35]
+CMAP = LinearSegmentedColormap.from_list(
+    "wspd", ["#f7fbf6", "#e3f1df", "#c9e6c4", "#a9d8c2", "#8ccbc8",
+             "#72b7d3", "#5e9fcb", "#4f84bd", "#4b68a8", "#4d5197"], N=256)
+CMAP.set_over("#4a3d7d")
+NORM = BoundaryNorm(LEVELS, CMAP.N, extend="max")
+BARB_SKIP = 16   # 2 km 網格每 16 點一支風羽 (約 0.3°)
+
+
+def panel(lf, data, path, title, sub, style="barb", mark=None):
+    """畫一張圖：風速底色 (kt) + 風羽 (style="barb") 或流線 (style="stream")；mark=(lat, lon) 標出上游點。"""
+    import cartopy.crs as ccrs
+    import cartopy.feature as cfeature
+    from cartopy.mpl.ticker import LongitudeFormatter, LatitudeFormatter
+    pc = ccrs.PlateCarree()
+    lon, lat = lf.lon, lf.lat
+    u, v = data[0], data[1]
+    fig = plt.figure(figsize=(6.2, 7.6), facecolor="white")
+    ax = fig.add_axes([0.11, 0.17, 0.84, 0.69], projection=pc)
+    ax.set_extent([lon[0], lon[-1], lat[0], lat[-1]], crs=pc)
+    ax.spines["geo"].set_edgecolor(FRAME)
+    pm = ax.pcolormesh(lon, lat, np.hypot(u, v) * MS2KT, cmap=CMAP, norm=NORM, shading="nearest",
+                       transform=pc, zorder=1)
+    ax.add_feature(cfeature.COASTLINE.with_scale("10m"), edgecolor="#111111", linewidth=1.1, zorder=4.5,
+                   path_effects=[pe.withStroke(linewidth=2.4, foreground="white")])
+    ax.gridlines(linewidth=0.4, color="#9aa6b2", alpha=0.35, linestyle=":",
+                 xlocs=range(117, 123), ylocs=range(22, 28), zorder=2)
+    if style == "barb":
+        k = slice(BARB_SKIP // 2, None, BARB_SKIP)
+        ax.barbs(lon[k], lat[k], u[k, k] * MS2KT, v[k, k] * MS2KT, length=4.6, linewidth=0.55, color=INK,
+                 sizes=dict(emptybarb=0.12, spacing=0.18, height=0.45),
+                 barb_increments=dict(half=5, full=10, flag=50), transform=pc, zorder=5)
+    else:
+        ax.streamplot(lon, lat, u, v, density=1.6, color="#4a6680", linewidth=0.7, arrowsize=0.9,
+                      arrowstyle="->", minlength=0.08, maxlength=6.0, transform=pc, zorder=5)
     if mark is not None:
         la, lo = mark
-        if lf.lat[0] <= la <= lf.lat[-1] and lf.lon[0] <= lo <= lf.lon[-1]:
-            ax.plot(np.interp(lo, lf.lon, np.arange(lf.lon.size)), np.interp(la, lf.lat, np.arange(lf.lat.size)),
-                    marker="*", ms=18, mfc="#e8443a", mec="white", mew=1.5, zorder=5)
-    fig.colorbar(s.lines, ax=ax, orientation="horizontal", shrink=0.8, pad=0.03, label="wind speed (m/s)")
-    fig.savefig(path, dpi=90, bbox_inches="tight")
+        if lat[0] <= la <= lat[-1] and lon[0] <= lo <= lon[-1]:
+            ax.plot(lo, la, marker="*", ms=17, mfc="#e8443a", mec="white", mew=1.4, transform=pc, zorder=6)
+    ax.set_xticks(range(117, 123), crs=pc)
+    ax.set_yticks(range(22, 28), crs=pc)
+    ax.xaxis.set_major_formatter(LongitudeFormatter())
+    ax.yaxis.set_major_formatter(LatitudeFormatter())
+    ax.tick_params(labelsize=9, colors=INK, length=3, color=FRAME)
+    x0 = ax.get_position().x0
+    fig.text(x0, 0.975, title, fontsize=14, fontweight="bold", color=INK, va="top")
+    fig.text(x0, 0.935, sub, fontsize=10, color=MUTED, va="top", linespacing=1.4)
+    pos = ax.get_position()
+    cax = fig.add_axes([pos.x0, 0.095, pos.width, 0.018])
+    cb = fig.colorbar(pm, cax=cax, orientation="horizontal", ticks=LEVELS, extend="max",
+                      extendfrac=0.05, spacing="uniform")
+    cb.outline.set_edgecolor(FRAME)
+    cb.ax.tick_params(labelsize=9, colors=INK, length=0)
+    cb.set_label("Wind speed (kt)", fontsize=10, color=INK)
+    fig.text(pos.x0, 0.035, "Wind barbs (kt)  ·  Half 5  Full 10  Flag 50" if style == "barb"
+             else "Streamlines  ·  Shading: wind speed (kt)", fontsize=9.5, color=INK, va="top")
+    fig.savefig(path, dpi=80, facecolor="white")
     plt.close(fig)
 
 
@@ -149,9 +200,11 @@ def main():
     for lead in leads:
         rr = {r["site"]: r for r in rows if int(r["lead_h"]) == lead}
         valid = next(iter(rr.values()))["valid_utc"]
-        head = f"EC {run[:8]} {run[8:]}Z +{lead}h\nvalid {tpe(valid)}"
+        head = f"EC {run[:8]} {run[8:]}Z +{lead}h  ·  valid {tpe(valid)}"
         if lead in ec:
-            panel(lf, ec[lead], os.path.join(outdir, f"ec_f{lead:03d}.png"), head, "ECMWF IFS\n10 m wind")
+            for style, sfx in (("barb", ""), ("stream", "_s")):
+                panel(lf, ec[lead], os.path.join(outdir, f"ec{sfx}_f{lead:03d}.png"), "ECMWF IFS 10 m wind",
+                      head, style=style)
         wind = {}
         for st in sites:
             r = rr.get(st["id"])
@@ -161,15 +214,18 @@ def main():
             flow = lf(wd, ws)
             if a.npy:
                 np.save(os.path.join(outdir, f"ai_{st['id']}_f{lead:03d}.npy"), flow)
-            panel(lf, flow, os.path.join(outdir, f"ai_{st['id']}_f{lead:03d}.png"), head,
-                  f"AI local flow, upstream {st['name']}\nWD {wd:.0f}°  WS {ws:.1f} m/s", mark=(st["lat"], st["lon"]))
+            for style, sfx in (("barb", ""), ("stream", "_s")):
+                panel(lf, flow, os.path.join(outdir, f"ai_{st['id']}{sfx}_f{lead:03d}.png"),
+                      f"AI local flow  ·  upstream {st['name']}",
+                      head + f"\nupstream sfc-925 hPa wind {wd:03.0f}° {ws * MS2KT:.0f} kt ({ws:.1f} m/s)",
+                      style=style, mark=(st["lat"], st["lon"]))
             wind[st["id"]] = [round(wd, 1), round(ws, 2)]
         items.append({"lead": lead, "ec": lead in ec, "wind": wind})
         print(f"+{lead:3d}h  EC {'有' if lead in ec else '無'}  " +
               "  ".join(f"{k} {v[0]:.0f}°/{v[1]:.1f}" for k, v in wind.items()))
 
     with open(os.path.join(outdir, "localflow_meta.json"), "w", encoding="utf-8") as fh:
-        json.dump({"init": run, "version": 2, "sites": [x["id"] for x in sites],
+        json.dump({"init": run, "version": 3, "sites": [x["id"] for x in sites],
                    "csv": os.path.basename(path), "items": items}, fh, ensure_ascii=False)
     print("輸出 ->", outdir)
 

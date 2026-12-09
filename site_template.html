@@ -205,7 +205,7 @@ h2 { margin: 0; font-size: 1.15rem; font-weight: 700; letter-spacing: 0.02em; }
 @media (max-width: 520px) { .lw td:first-child { white-space: normal; } .lw .kt { display: none; } }
 /* EC 與 AI 局地環流比較 */
 #localflow .lw { margin-bottom: 4px; }
-.ccard.lfc button { aspect-ratio: 436 / 523; }
+.ccard.lfc button { aspect-ratio: 496 / 608; }
 .foot { color: var(--muted); font-size: 0.82rem; display: flex; flex-wrap: wrap; gap: 4px 18px; }
 kbd {
   font: 0.75rem var(--font-data); border: 1px solid var(--line); border-bottom-width: 2px;
@@ -332,6 +332,10 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   <section class="panel" aria-labelledby="lf-h" id="localflow" hidden>
     <div class="strip">
       <h2 id="lf-h">EC 與 AI 局地環流比較</h2>
+      <div class="seg" role="group" aria-label="局地環流風場呈現方式">
+        <button type="button" data-wind="barb" aria-pressed="true">風羽</button>
+        <button type="button" data-wind="stream" aria-pressed="false">流線</button>
+      </div>
       <div class="pickers">
         <label for="lf-time">時間
           <select id="lf-time"></select>
@@ -339,7 +343,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
       </div>
       <div class="readout"><span class="utc" id="lf-info"></span></div>
     </div>
-    <p class="cmp-note">把 5 個點的地面–925 hPa 整層平均風分別當作上游風，驅動 AI-TaiwanVVM 局地環流模式，和同一時間 ECMWF IFS 的 10 m 風並排比較。紅星為上游點位置（在模式範圍內才標出），所有圖共用同一個風速色階，點圖可放大；點表格中的一列可放大該點的環流圖。</p>
+    <p class="cmp-note">把 5 個點的地面–925 hPa 整層平均風分別當作上游風，驅動 AI-TaiwanVVM 局地環流模式，和同一時間 ECMWF IFS 的 10 m 風並排比較。底色為風速 (kt)，風羽 / 流線與上方動畫同步切換；紅星為上游點位置（在模式範圍內才標出），點圖可放大；點表格中的一列可放大該點的環流圖。</p>
     <div class="lw" id="lw">
       <div class="lw-head">
         <h3>地面–925 hPa 整層平均風</h3>
@@ -489,7 +493,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   }
   function go(i) { if (!steps.length) return; idx = (i + steps.length) % steps.length; render(); }
   function setView(v) { view = v; try { localStorage.setItem("fc-view", v); } catch (e) {} buildSheets(); render(); }
-  function setWind(w) { wind = w; try { localStorage.setItem("fc-wind", w); } catch (e) {} buildSheets(); render(); buildCompare(); }
+  function setWind(w) { wind = w; try { localStorage.setItem("fc-wind", w); } catch (e) {} buildSheets(); render(); buildCompare(); showLocalFlow(); }
 
   // ---- 探空 ----
   var sSite = $("snd-site"), sTime = $("snd-time");
@@ -694,7 +698,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 
   // ---- EC 與 AI 局地環流比較 (含地面–925 hPa 整層平均風表格) ----
   var lfSel = $("lf-time");
-  function lfOn() { var L = R && R.localflow; return !!(L && L.version === 2 && L.items && L.items.length); }
+  function lfOn() { var L = R && R.localflow; return !!(L && L.version >= 2 && L.items && L.items.length); }
+  // 第 3 版起有風羽 / 流線兩種圖 (流線檔名加 _s)，跟上方動畫的「風羽 / 流線」同步
+  function lfSfx() { return R.localflow.version >= 3 && wind === "stream" ? "_s" : ""; }
   function siteName(id) {
     var S = R.sounding, s = S && S.sites.filter(function (x) { return x.id === id; })[0];
     return s ? s.name : id;
@@ -732,17 +738,17 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
       tr.innerHTML = "<td></td><td>" + (v ? arrow + pad3(Math.round(v[0])) : "—") + "</td><td>" + (v ? v[1].toFixed(1) : "—") +
         '</td><td class="kt">' + (v ? (v[1] / 0.514444).toFixed(1) : "—") + "</td>";
       tr.firstChild.textContent = siteName(id);
-      if (v) tr.addEventListener("click", function () { openLb(dir + "ai_" + id + "_f" + f3(h) + ".webp", siteName(id) + " 上游風 AI 局地環流"); });
+      if (v) tr.addEventListener("click", function () { openLb(dir + "ai_" + id + lfSfx() + "_f" + f3(h) + ".webp", siteName(id) + " 上游風 AI 局地環流"); });
       body.appendChild(tr);
     });
     var a = $("lw-csv");
     a.href = "runs/" + R.init + "/txt/" + L.csv; a.setAttribute("download", L.csv);
     // 環流圖：EC + 5 個上游點
     var cards = [];
-    if (it.ec) cards.push({ ana: true, tag: "EC 10 m 風", lbl: "ECMWF IFS", src: dir + "ec_f" + f3(h) + ".webp" });
+    if (it.ec) cards.push({ ana: true, tag: "EC 10 m 風", lbl: "ECMWF IFS", src: dir + "ec" + lfSfx() + "_f" + f3(h) + ".webp" });
     L.sites.forEach(function (id) {
       var v = it.wind[id]; if (!v) return;
-      cards.push({ tag: siteName(id), lbl: pad3(Math.round(v[0])) + "° " + v[1].toFixed(1) + " m/s", src: dir + "ai_" + id + "_f" + f3(h) + ".webp" });
+      cards.push({ tag: siteName(id), lbl: pad3(Math.round(v[0])) + "° " + v[1].toFixed(1) + " m/s", src: dir + "ai_" + id + lfSfx() + "_f" + f3(h) + ".webp" });
     });
     var grid = $("lf-grid"); grid.innerHTML = "";
     cards.forEach(function (c) {
