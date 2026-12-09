@@ -135,7 +135,7 @@ jobs:
 
       - name: 繪製天氣圖與探空
         run: |
-          python plot_ecmwf.py "$RUN"
+          KEEP_GRIB=1 python plot_ecmwf.py "$RUN"   # 保留 10 m 風給局地環流比較用 (執行機用完即丟，不佔空間)
           python plot_sounding.py "$RUN"
 
       - name: AI 局地環流 (彭佳嶼平均風驅動) 與 EC 比較
