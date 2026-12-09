@@ -1,12 +1,10 @@
 name: Daily forecast
 
 on:
-  # 每個整點檢查：網站缺報且 ECMWF 資料已上線就執行，自動補齊最近 10 天缺的報；沒有缺報時幾秒就結束。
-  #   00Z 報：台北 17:00–24:00 (UTC 09–16)
-  #   12Z 報：台北 04:00–08:00 (UTC 20–00)
+  # 全天每個整點檢查：有還沒做的報且 ECMWF 資料已上線就執行，自動補齊最近 10 天缺的報；沒有缺報時幾秒就結束。
+  # (00Z 報約台北 15–16 時上線，12Z 報約台北 03–04 時上線；GitHub 排程常漏跑，所以每小時都檢查)
   schedule:
-    - cron: "0 9-16 * * *"
-    - cron: "0 0,20-23 * * *"
+    - cron: "0 * * * *"
   workflow_dispatch:
     inputs:
       dates:
@@ -19,8 +17,9 @@ permissions:
 
 env:
   END_DATE: "20270114"   # 實驗結束日：之後排程不再執行
-  KEEP_FULL: "7"         # 最近 7 天保留完整內容
-  KEEP_LITE: "365"       # 更早的一律保留精簡版 (比較圖 + 探空)
+  KEEP_FULL: "7"         # 網站只放最近 7 天 (00Z + 12Z 共 14 報，約 600 MB)
+  KEEP_LITE: "0"         # 更早的報從網站刪除，完整 zip 在 Releases，網頁「過去預報封存」提供下載
+  DRIVE_URL: ""          # Google 雲端硬碟封存資料夾的分享連結 (填了才會顯示在網頁上)
   SITE_START: "20261115"  # 網站起始日：更早的報從網站移除 (Releases 與本機 archive 仍保留)
   TWELVE_START: "20261201"  # 從這天起也做 12Z 報
   GH_TOKEN: ${{ github.token }}
@@ -44,8 +43,9 @@ jobs:
           GO=true
           nextday() { date -u -d "$1 +1 day" +%Y%m%d; }
           if [ -z "$IN" ]; then
-            # 自動模式：最近 10 天 (不早於網站起始日、不超過實驗結束日) 網站上還沒有、且資料已上線的報
-            HAVE=" $(gh api "repos/${{ github.repository }}/contents/runs?ref=gh-pages" --jq '.[].name' | tr '\n' ' ') "
+            # 自動模式：最近 10 天 (不早於網站起始日、不超過實驗結束日) 還沒做過 (Releases 沒有封存)、且資料已上線的報
+            # (網站只留一週，所以用 Releases 判斷是否做過)
+            HAVE=" $(gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" --jq '.[].tag_name | ltrimstr("run-")' | tr '\n' ' ') "
             START=$(date -u -d "$TODAY -10 day" +%Y%m%d); [ "$START" -lt "$SITE_START" ] && START=$SITE_START
             STOP=$TODAY; [ "$STOP" -gt "$END_DATE" ] && STOP=$END_DATE
             echo "檢查 $START → $STOP"
@@ -190,6 +190,11 @@ jobs:
 
       - name: 套用保留規則並重建網頁
         run: |
+          # 封存清單：Releases 上每一報的完整 zip (網頁「過去預報封存」用)
+          gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" \
+            --jq '.[] | select(.tag_name | startswith("run-")) | .assets[] | select(.name | endswith("_full.zip")) | {name, url: .browser_download_url, size}' \
+            | jq -s 'sort_by(.name) | reverse' > site/archive.json
+          echo "封存 $(jq length site/archive.json) 報"
           python3 build_site.py
           du -sh site/runs/* | tail -20
           echo "網站總大小: $(du -sh --exclude=.git site | cut -f1)"

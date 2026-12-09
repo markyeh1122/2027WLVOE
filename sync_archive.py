@@ -1,7 +1,7 @@
 """把 GitHub Releases 上的完整封存下載到本機 archive/ (每天由 launchd 自動執行)。
 
 每次執行都會比對 Releases 清單與本機資料夾，把還沒下載的報全部補齊，
-所以筆電幾天沒開也不會漏。
+所以筆電幾天沒開也不會漏；GitHub 上重做過的報 (zip 較新) 也會重新下載換掉舊的。
 若今天的報還沒產生 (GitHub 排程沒觸發)，會用本機已登入的 gh 啟動 GitHub 流程。
 下載只用 Python 標準函式庫，不需要登入。
 
@@ -100,19 +100,33 @@ def main():
         if not tag.startswith("run-"):
             continue
         run = tag[4:]
-        if os.path.exists(os.path.join(ARCHIVE, run, "manifest.json")):
-            continue
         asset = next((a for a in rel.get("assets", []) if a["name"].endswith("_full.zip")), None)
         if not asset:
             continue
+        mf = os.path.join(ARCHIVE, run, "manifest.json")
+        stamp = os.path.join(ARCHIVE, run, ".release_updated")
+        if os.path.exists(mf):
+            if os.path.exists(stamp):
+                with open(stamp) as fh:
+                    if fh.read().strip() >= asset["updated_at"]:
+                        continue
+            else:  # 舊版下載的沒有記錄：本機解壓時間比 zip 上傳時間晚就視為最新
+                got = dt.datetime.fromtimestamp(os.path.getmtime(mf), dt.timezone.utc)
+                if got.strftime("%Y-%m-%dT%H:%M:%SZ") >= asset["updated_at"]:
+                    with open(stamp, "w") as fh:
+                        fh.write(asset["updated_at"])
+                    continue
         zpath = os.path.join(ARCHIVE, f".{asset['name']}")
         try:
             req = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": UA["User-Agent"]})
             with urllib.request.urlopen(req, timeout=300) as r, open(zpath, "wb") as fh:
                 shutil.copyfileobj(r, fh)
+            redo = os.path.exists(mf)
             safe_extract(zpath, run)
+            with open(stamp, "w") as fh:
+                fh.write(asset["updated_at"])
             new += 1
-            log(f"{run}: 已下載 ({asset['size'] / 1e6:.0f} MB)")
+            log(f"{run}: {'已更新 (GitHub 重做過)' if redo else '已下載'} ({asset['size'] / 1e6:.0f} MB)")
         except Exception as e:
             log(f"{run}: 下載失敗，下次再試 ({e})")
         finally:
@@ -122,7 +136,7 @@ def main():
         trigger_if_missing(rels)
     except Exception as e:
         log(f"檢查/啟動 GitHub 流程失敗：{e}")
-    log(f"完成：新增 {new} 報，本機共 {sum(1 for d in os.listdir(ARCHIVE) if d.isdigit())} 報")
+    log(f"完成：新增/更新 {new} 報，本機共 {sum(1 for d in os.listdir(ARCHIVE) if d.isdigit())} 報")
     return 0
 
 

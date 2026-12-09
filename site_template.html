@@ -196,6 +196,12 @@ h2 { margin: 0; font-size: 1.15rem; font-weight: 700; letter-spacing: 0.02em; }
 .lw .arw { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; fill: var(--accent); }
 .lw-foot { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin-top: 6px; font-size: 0.8rem; color: var(--muted); }
 .lw-foot a { color: var(--accent); }
+.arc-note { margin: 0 0 8px; color: var(--muted); font-size: 0.85rem; }
+.arc-note a { color: var(--accent); }
+.arc { max-width: 640px; max-height: 420px; overflow: auto; }
+.arc td a { color: var(--accent); }
+.arc .on { color: var(--muted); font-size: 0.75rem; margin-left: 4px; }
+.arc tbody tr { cursor: default; }
 @media (max-width: 520px) { .lw td:first-child { white-space: normal; } .lw .kt { display: none; } }
 .foot { color: var(--muted); font-size: 0.82rem; display: flex; flex-wrap: wrap; gap: 4px 18px; }
 kbd {
@@ -331,6 +337,17 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
       </div>
     </div>
     <div class="sheets"><div class="sheet snd"><img id="snd-img" alt="預報探空圖"></div></div>
+  </section>
+
+  <section class="panel" aria-labelledby="arc-h" id="archive" hidden>
+    <div class="strip"><h2 id="arc-h">過去預報封存</h2></div>
+    <p class="arc-note">網站只顯示最近一週的預報。每一報的完整內容（動畫、逐 run 比較、探空圖與 .edt.txt）都封存成 zip，可在下方下載<span id="arc-drive" hidden>，或到 <a id="arc-drive-a" href="#" target="_blank" rel="noopener">Google 雲端硬碟</a> 直接瀏覽</span>。zip 解壓後打開資料夾內的圖檔即可。</p>
+    <div class="lw arc">
+      <table>
+        <thead><tr><th scope="col">初始日期</th><th scope="col">00Z（台北 08 時）</th><th scope="col">12Z（台北 20 時）</th></tr></thead>
+        <tbody id="arc-body"></tbody>
+      </table>
+    </div>
   </section>
 
   <div class="foot">
@@ -651,6 +668,35 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   function closeLb() { $("lightbox").hidden = true; $("lb-img").removeAttribute("src"); }
   $("lightbox").addEventListener("click", closeLb);
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("lightbox").hidden) closeLb(); });
+
+  // ---- 過去預報封存 (GitHub Releases 的完整 zip；清單由發佈流程寫入 archive.json) ----
+  var DRIVE_URL = "/*__DRIVE_URL__*/";
+  if (/^https:\/\//.test(DRIVE_URL)) { $("arc-drive-a").href = DRIVE_URL; $("arc-drive").hidden = false; }
+  fetch("archive.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : []; }).then(function (list) {
+    var byDay = {}, onSite = {};
+    RUNS.forEach(function (r) { onSite[r.init] = 1; });
+    (list || []).forEach(function (a) {
+      var m = /_(\d{10})_full\.zip$/.exec(a.name); if (!m) return;
+      var d = m[1].slice(0, 8); (byDay[d] = byDay[d] || {})[m[1].slice(8)] = a;
+    });
+    var days = Object.keys(byDay).sort().reverse(), body = $("arc-body");
+    if (!days.length) return;
+    days.forEach(function (d) {
+      var tr = document.createElement("tr"), td = document.createElement("td");
+      td.textContent = d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6, 8); tr.appendChild(td);
+      ["00", "12"].forEach(function (hh) {
+        var c = document.createElement("td"), a = byDay[d][hh];
+        if (a) {
+          var l = document.createElement("a"); l.href = a.url; l.textContent = "下載 zip（" + Math.round(a.size / 1e6) + " MB）";
+          c.appendChild(l);
+          if (onSite[d + hh]) { var t = document.createElement("span"); t.className = "on"; t.textContent = "網站上可看"; c.appendChild(t); }
+        } else c.textContent = "—";
+        tr.appendChild(c);
+      });
+      body.appendChild(tr);
+    });
+    $("archive").hidden = false;
+  }).catch(function () {});
 
   // ---- 切換初始時間 ----
   function setRun(init) {

@@ -14,5 +14,6 @@
 | `build_site.py` | 轉成 WebP、套用保留規則、產生 `site/index.html` |
 
 - 手動補跑：Actions → Daily forecast → Run workflow，輸入報次 (`20261201` = 00Z、`2026120112` = 12Z，可用區間或逗號)。
-- 保留規則：最近 14 天完整，之後 30 天只留比較圖與探空 (`KEEP_FULL` / `KEEP_LITE`)。
+- 保留規則：網站只放最近 7 天 (`KEEP_FULL=7`、`KEEP_LITE=0`)；更早的報在網頁「過去預報封存」下載 Releases 的完整 zip，
+  本機 `sync_archive.py` 每天下載到 `~/2027WLVOE_archive`，可再用 Google 雲端硬碟電腦版同步分享 (連結填在 workflow 的 `DRIVE_URL`)。
 - 本機執行：`conda env create -f environment.yml`，依上表順序執行，再 `python3 build_site.py YYYYMMDD`。

@@ -14,9 +14,9 @@
 網頁的「初始時間」選單會列出 site/runs/ 底下所有的報。
 
 保留規則 (以網站上最新一報為基準，可用環境變數調整)：
-  KEEP_FULL=14  最近 14 天保留完整內容
+  KEEP_FULL=14  最近 14 天保留完整內容 (KEEP_LITE=0 時更早的報直接從網站刪除，只留封存)
   KEEP_LITE=30  之後 30 天只留比較圖 (含初始場)、探空圖與文字檔 (刪掉其餘動畫圖)，再舊的整報刪除
-  (GitHub Actions 上設為 KEEP_FULL=7、KEEP_LITE=365，見 .github/workflows/daily.yml)
+  (GitHub Actions 上設為 KEEP_FULL=7、KEEP_LITE=0：網站只放最近一週，見 .github/workflows/daily.yml)
   --run-only    只轉圖不重建網頁 (GitHub Actions 平行產圖用)
 """
 import datetime as dt
@@ -181,6 +181,8 @@ def build_html():
     with open(TEMPLATE, encoding="utf-8") as fh:
         html = fh.read().replace("/*__MANIFEST__*/null",
                                  json.dumps({"runs": runs}, ensure_ascii=False))
+    # Google 雲端硬碟封存資料夾的分享連結 (環境變數 DRIVE_URL，空白則不顯示)
+    html = html.replace("/*__DRIVE_URL__*/", os.environ.get("DRIVE_URL", "").replace('"', ""))
     if not os.environ.get("GITHUB_ACTIONS"):
         with open(os.path.join(SITE, "artifact.html"), "w", encoding="utf-8") as fh:
             fh.write(html)
