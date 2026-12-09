@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       dates:
-        description: "報次：空白 = 自動補齊網站缺的報；20261201 = 00Z、2026120112 = 12Z；區間 20261201-20261207 (每天 00Z) 或 2026120112-2026120712 (每天 12Z)；可用逗號分隔"
+        description: "報次：空白 = 自動補齊網站缺的報；20261201 = 00Z、2026120112 = 12Z；區間 20261201-20261207 (每天 00Z) 或 2026120112-2026120712 (每天 12Z)；可用逗號分隔；html = 只重建網頁"
         required: false
 
 permissions:
@@ -19,7 +19,7 @@ env:
   END_DATE: "20270114"   # 實驗結束日：之後排程不再執行
   KEEP_FULL: "7"         # 網站只放最近 7 天 (00Z + 12Z 共 14 報，約 600 MB)
   KEEP_LITE: "0"         # 更早的報從網站刪除，完整 zip 在 Releases，網頁「過去預報封存」提供下載
-  DRIVE_URL: ""          # Google 雲端硬碟封存資料夾的分享連結 (填了才會顯示在網頁上)
+  DRIVE_URL: "https://drive.google.com/drive/folders/1YLWR_GSrthtcQxjJMB-VMJI61OLXaef4"          # Google 雲端硬碟封存資料夾的分享連結 (填了才會顯示在網頁上)
   SITE_START: "20261115"  # 網站起始日：更早的報從網站移除 (Releases 與本機 archive 仍保留)
   TWELVE_START: "20261201"  # 從這天起也做 12Z 報
   GH_TOKEN: ${{ github.token }}
@@ -61,6 +61,8 @@ jobs:
               d=$(nextday $d)
             done
             [ -z "$LIST" ] && { GO=false; echo "網站沒有缺報 (或資料未上線)，本次略過"; }
+          elif [ "$IN" = "html" ]; then
+            LIST=""; echo "只重建網頁 (不產生新的報)"
           else
             LIST=""
             for tok in $(echo "$IN" | tr ',' ' '); do
@@ -73,7 +75,7 @@ jobs:
             done
           fi
           JSON=$(printf '%s\n' $LIST | jq -R . | jq -cs 'map(select(length > 0))')
-          [ "$JSON" = "[]" ] && GO=false
+          [ "$JSON" = "[]" ] && [ "$IN" != "html" ] && GO=false
           echo "runs=$JSON" >> "$GITHUB_OUTPUT"
           echo "go=$GO" >> "$GITHUB_OUTPUT"
           echo "報次: $JSON  執行: $GO"
@@ -84,7 +86,7 @@ jobs:
 
   make:
     needs: plan
-    if: needs.plan.outputs.go == 'true'
+    if: needs.plan.outputs.go == 'true' && needs.plan.outputs.runs != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     strategy:
@@ -210,5 +212,5 @@ jobs:
           git push -f origin publish:gh-pages
 
       - name: 有報失敗時讓整個流程標示為失敗 (會寄通知信)
-        if: needs.make.result != 'success'
+        if: needs.make.result != 'success' && needs.make.result != 'skipped'
         run: echo "部分報次產圖失敗，請到 Actions 查看" && false
