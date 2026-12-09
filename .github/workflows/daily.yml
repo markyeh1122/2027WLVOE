@@ -19,7 +19,7 @@ env:
   END_DATE: "20270114"   # 實驗結束日：之後排程不再執行
   KEEP_FULL: "7"         # 網站只放最近 7 天 (00Z + 12Z 共 14 報，約 600 MB)
   KEEP_LITE: "0"         # 更早的報從網站刪除，完整 zip 在 Releases，網頁「過去預報封存」提供下載
-  DRIVE_URL: "https://drive.google.com/drive/folders/1YLWR_GSrthtcQxjJMB-VMJI61OLXaef4"          # Google 雲端硬碟封存資料夾的分享連結 (填了才會顯示在網頁上)
+  DRIVE_URL: "https://drive.google.com/drive/folders/1zADyBrpJ__3nDfKjpoBiCAsoth18iKeN"          # Google 雲端硬碟封存資料夾的分享連結 (填了才會顯示在網頁上)
   SITE_START: "20261115"  # 網站起始日：更早的報從網站移除 (Releases 與本機 archive 仍保留)
   TWELVE_START: "20261201"  # 從這天起也做 12Z 報
   GH_TOKEN: ${{ github.token }}
