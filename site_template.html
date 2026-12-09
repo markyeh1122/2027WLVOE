@@ -203,9 +203,9 @@ h2 { margin: 0; font-size: 1.15rem; font-weight: 700; letter-spacing: 0.02em; }
 .arc .on { color: var(--muted); font-size: 0.75rem; margin-left: 4px; }
 .arc tbody tr { cursor: default; }
 @media (max-width: 520px) { .lw td:first-child { white-space: normal; } .lw .kt { display: none; } }
-/* AI 局地環流 vs EC */
-.lf-img { background: var(--sheet); border-radius: 6px; overflow: hidden; max-width: 1100px; }
-.lf-img img { display: block; width: 100%; height: auto; cursor: zoom-in; }
+/* EC 與 AI 局地環流比較 */
+#localflow .lw { margin-bottom: 4px; }
+.ccard.lfc button { aspect-ratio: 436 / 523; }
 .foot { color: var(--muted); font-size: 0.82rem; display: flex; flex-wrap: wrap; gap: 4px 18px; }
 kbd {
   font: 0.75rem var(--font-data); border: 1px solid var(--line); border-bottom-width: 2px;
@@ -325,33 +325,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
       <span class="dlname" id="dl-name"></span>
       <span class="dlmsg" id="dl-msg" role="status"></span>
     </div>
-    <div class="lw" id="lw" hidden>
-      <div class="lw-head">
-        <h3>地面–925 hPa 整層平均風</h3>
-        <small id="lw-time"></small>
-      </div>
-      <table>
-        <thead><tr><th scope="col">地點</th><th scope="col">風向 (°)</th><th scope="col">風速 (m/s)</th><th scope="col" class="kt">風速 (kt)</th></tr></thead>
-        <tbody id="lw-body"></tbody>
-      </table>
-      <div class="lw-foot">
-        <span>氣壓加權向量平均；箭頭指向風的去向，點一列可切換探空圖</span>
-        <a id="lw-csv" href="#" download>下載本報全部時間 (CSV)</a>
-      </div>
-    </div>
     <div class="sheets"><div class="sheet snd"><img id="snd-img" alt="預報探空圖"></div></div>
   </section>
 
-  <section class="panel" aria-labelledby="arc-h" id="archive" hidden>
-    <div class="strip"><h2 id="arc-h">過去預報封存</h2></div>
-    <p class="arc-note">網站只顯示最近一週的預報。每一報的完整內容（動畫、逐 run 比較、探空圖與 .edt.txt）都封存成 zip，可在下方下載<span id="arc-drive" hidden>，或到 <a id="arc-drive-a" href="#" target="_blank" rel="noopener">Google 雲端硬碟</a> 直接瀏覽</span>。zip 解壓後打開資料夾內的圖檔即可。</p>
-    <div class="lw arc">
-      <table>
-        <thead><tr><th scope="col">初始日期</th><th scope="col">00Z（台北 08 時）</th><th scope="col">12Z（台北 20 時）</th></tr></thead>
-        <tbody id="arc-body"></tbody>
-      </table>
-    </div>
-  </section>
 
   <section class="panel" aria-labelledby="lf-h" id="localflow" hidden>
     <div class="strip">
@@ -363,8 +339,33 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
       </div>
       <div class="readout"><span class="utc" id="lf-info"></span></div>
     </div>
-    <p class="arc-note">左：ECMWF IFS 10 m 風場；右：AI-TaiwanVVM 局地環流模式，以 <span id="lf-site"></span> 地面–925 hPa 整層平均風（見上方探空區的表格）為上游風驅動。兩邊共用同一個風速色階，黑線為台灣海岸線，點圖可放大。</p>
-    <div class="lf-img"><img id="lf-img" alt="EC 與 AI 局地環流比較圖"></div>
+    <p class="cmp-note">把 5 個點的地面–925 hPa 整層平均風分別當作上游風，驅動 AI-TaiwanVVM 局地環流模式，和同一時間 ECMWF IFS 的 10 m 風並排比較。紅星為上游點位置（在模式範圍內才標出），所有圖共用同一個風速色階，點圖可放大；點表格中的一列可放大該點的環流圖。</p>
+    <div class="lw" id="lw">
+      <div class="lw-head">
+        <h3>地面–925 hPa 整層平均風</h3>
+        <small id="lw-time"></small>
+      </div>
+      <table>
+        <thead><tr><th scope="col">地點</th><th scope="col">風向 (°)</th><th scope="col">風速 (m/s)</th><th scope="col" class="kt">風速 (kt)</th></tr></thead>
+        <tbody id="lw-body"></tbody>
+      </table>
+      <div class="lw-foot">
+        <span>氣壓加權向量平均；箭頭指向風的去向，點一列可放大該點的環流圖</span>
+        <a id="lw-csv" href="#" download>下載本報全部時間 (CSV)</a>
+      </div>
+    </div>
+    <div class="cgrid" id="lf-grid"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="arc-h" id="archive" hidden>
+    <div class="strip"><h2 id="arc-h">過去預報封存</h2></div>
+    <p class="arc-note">網站只顯示最近一週的預報。每一報的完整內容（動畫、逐 run 比較、探空圖與 .edt.txt）都封存成 zip，可在下方下載<span id="arc-drive" hidden>，或到 <a id="arc-drive-a" href="#" target="_blank" rel="noopener">Google 雲端硬碟</a> 直接瀏覽</span>。zip 解壓後打開資料夾內的圖檔即可。</p>
+    <div class="lw arc">
+      <table>
+        <thead><tr><th scope="col">初始日期</th><th scope="col">00Z（台北 08 時）</th><th scope="col">12Z（台北 20 時）</th></tr></thead>
+        <tbody id="arc-body"></tbody>
+      </table>
+    </div>
   </section>
 
   <div class="foot">
@@ -524,32 +525,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     $("snd-info").textContent = s.lat.toFixed(2) + "°N, " + s.lon.toFixed(2) + "°E · UTC " + utcLabel(h);
     try { localStorage.setItem("snd-site", s.id); } catch (e) {}
     updateDl();
-    showLayer();
   }
 
-  // ---- 地面–925 hPa 整層平均風 (5 個點，目前選的時間) ----
-  function showLayer() {
-    var S = R.sounding, L = S && S.layer;
-    $("lw").hidden = !L;
-    if (!L) return;
-    var h = String(+sTime.value), t = tpeParts(+h), body = $("lw-body");
-    $("lw-time").textContent = "台北 " + t.m + "/" + t.d + " " + pad(t.h) + ":00 · UTC " + utcLabel(+h);
-    body.innerHTML = "";
-    S.sites.forEach(function (s) {
-      var v = s.layer && s.layer[h], tr = document.createElement("tr");
-      tr.setAttribute("aria-selected", String(s.id === sSite.value));
-      var dir = v ? Math.round(v[0]) : null;
-      var arrow = v ? '<svg class="arw" viewBox="0 0 16 16" aria-hidden="true" style="transform:rotate(' + (v[0] + 180) +
-        'deg)"><path d="M8 1l4.5 6H9.5v8h-3V7H3.5z"/></svg>' : "";
-      tr.innerHTML = "<td></td><td>" + (v ? arrow + pad3(dir) : "—") + "</td><td>" + (v ? v[1].toFixed(1) : "—") +
-        '</td><td class="kt">' + (v ? (v[1] / 0.514444).toFixed(1) : "—") + "</td>";
-      tr.firstChild.textContent = s.name;
-      tr.addEventListener("click", function () { sSite.value = s.id; showSnd(); });
-      body.appendChild(tr);
-    });
-    var a = $("lw-csv");
-    a.href = "runs/" + R.init + "/txt/" + L.csv; a.setAttribute("download", L.csv);
-  }
   function pad3(n) { return ("00" + n).slice(-3); }
   sSite.addEventListener("change", showSnd);
   sTime.addEventListener("change", showSnd);
@@ -715,13 +692,18 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     $("archive").hidden = false;
   }).catch(function () {});
 
-  // ---- EC 與 AI 局地環流比較 ----
+  // ---- EC 與 AI 局地環流比較 (含地面–925 hPa 整層平均風表格) ----
   var lfSel = $("lf-time");
+  function lfOn() { var L = R && R.localflow; return !!(L && L.version === 2 && L.items && L.items.length); }
+  function siteName(id) {
+    var S = R.sounding, s = S && S.sites.filter(function (x) { return x.id === id; })[0];
+    return s ? s.name : id;
+  }
+  function openLb(src, alt) { $("lb-img").src = src; $("lb-img").alt = alt; $("lightbox").hidden = false; $("lb-close").focus(); }
   function buildLocalFlow() {
-    var L = R.localflow;
-    $("localflow").hidden = !(L && L.items && L.items.length);
-    if ($("localflow").hidden) return;
-    var keep = lfSel.value;
+    $("localflow").hidden = !lfOn();
+    if (!lfOn()) return;
+    var L = R.localflow, keep = lfSel.value;
     lfSel.innerHTML = "";
     L.items.forEach(function (it) {
       var t = tpeParts(it.lead), o = document.createElement("option");
@@ -733,19 +715,52 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     var same = L.items.filter(function (it) { return initMs + it.lead * 3600e3 === sndValid; });
     if (same.length) lfSel.value = same[0].lead;
     else if (keep !== "" && L.items.some(function (it) { return String(it.lead) === keep; })) lfSel.value = keep;
-    $("lf-site").textContent = L.name === "46695" ? "彭佳嶼 (46695)" : L.name;
     showLocalFlow();
   }
   function showLocalFlow() {
-    var L = R.localflow; if (!L) return;
-    var h = +lfSel.value, it = L.items.filter(function (x) { return x.lead === h; })[0];
-    $("lf-img").src = base() + "localflow/f" + f3(h) + ".webp";
-    $("lf-info").textContent = "上游風 " + pad3(Math.round(it.wd)) + "° " + it.ws.toFixed(1) + " m/s · UTC " + utcLabel(h);
+    if (!lfOn()) return;
+    var L = R.localflow, h = +lfSel.value, it = L.items.filter(function (x) { return x.lead === h; })[0];
+    var t = tpeParts(h), dir = base() + "localflow/";
+    $("lf-info").textContent = "UTC " + utcLabel(h);
+    $("lw-time").textContent = "台北 " + t.m + "/" + t.d + " " + pad(t.h) + ":00 · UTC " + utcLabel(h);
+    // 平均風表格
+    var body = $("lw-body"); body.innerHTML = "";
+    L.sites.forEach(function (id) {
+      var v = it.wind[id], tr = document.createElement("tr");
+      var arrow = v ? '<svg class="arw" viewBox="0 0 16 16" aria-hidden="true" style="transform:rotate(' + (v[0] + 180) +
+        'deg)"><path d="M8 1l4.5 6H9.5v8h-3V7H3.5z"/></svg>' : "";
+      tr.innerHTML = "<td></td><td>" + (v ? arrow + pad3(Math.round(v[0])) : "—") + "</td><td>" + (v ? v[1].toFixed(1) : "—") +
+        '</td><td class="kt">' + (v ? (v[1] / 0.514444).toFixed(1) : "—") + "</td>";
+      tr.firstChild.textContent = siteName(id);
+      if (v) tr.addEventListener("click", function () { openLb(dir + "ai_" + id + "_f" + f3(h) + ".webp", siteName(id) + " 上游風 AI 局地環流"); });
+      body.appendChild(tr);
+    });
+    var a = $("lw-csv");
+    a.href = "runs/" + R.init + "/txt/" + L.csv; a.setAttribute("download", L.csv);
+    // 環流圖：EC + 5 個上游點
+    var cards = [];
+    if (it.ec) cards.push({ ana: true, tag: "EC 10 m 風", lbl: "ECMWF IFS", src: dir + "ec_f" + f3(h) + ".webp" });
+    L.sites.forEach(function (id) {
+      var v = it.wind[id]; if (!v) return;
+      cards.push({ tag: siteName(id), lbl: pad3(Math.round(v[0])) + "° " + v[1].toFixed(1) + " m/s", src: dir + "ai_" + id + "_f" + f3(h) + ".webp" });
+    });
+    var grid = $("lf-grid"); grid.innerHTML = "";
+    cards.forEach(function (c) {
+      var fig = document.createElement("figure"), cap = document.createElement("figcaption"),
+          tag = document.createElement("span"), lbl = document.createElement("span"),
+          btn = document.createElement("button"), img = document.createElement("img");
+      fig.className = "ccard lfc" + (c.ana ? " ana" : "");
+      tag.className = "lead-tag"; tag.textContent = c.ana ? c.tag : "上游 " + c.tag;
+      lbl.className = "run-lbl"; lbl.textContent = c.lbl;
+      cap.appendChild(tag); cap.appendChild(lbl);
+      img.src = c.src; img.alt = tag.textContent + " 局地環流"; img.loading = "lazy";
+      btn.type = "button"; btn.setAttribute("aria-label", "放大 " + img.alt);
+      btn.appendChild(img);
+      btn.addEventListener("click", function () { openLb(c.src, img.alt); });
+      fig.appendChild(cap); fig.appendChild(btn); grid.appendChild(fig);
+    });
   }
   lfSel.addEventListener("change", showLocalFlow);
-  $("lf-img").addEventListener("click", function () {
-    $("lb-img").src = $("lf-img").src; $("lb-img").alt = $("lf-img").alt; $("lightbox").hidden = false; $("lb-close").focus();
-  });
 
   // ---- 切換初始時間 ----
   function setRun(init) {

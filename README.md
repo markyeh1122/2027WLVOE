@@ -19,7 +19,7 @@
 - 本機執行：`conda env create -f environment.yml`，依上表順序執行，再 `python3 build_site.py YYYYMMDD`。
 
 ## AI 局地環流 (AI-TaiwanVVM)
-`work/local_flow_ec.py` 在每報畫完探空、算完地面–925 hPa 平均風後執行：以**彭佳嶼 (46695)** 的平均風為上游風，
-驅動 `work/` 裡的 VAE 模式 (`leevortex.vae64x64_...pth`) 產生台灣 2 km 局地環流，並和同一時間 EC 10 m 風並排出圖，
-放在網頁最下方「EC 與 AI 局地環流比較」。原始程式 `work/local_circulation_from_args.py` 已修正路徑與邊界 NaN。
+`work/local_flow_ec.py` 在每報畫完探空、算完地面–925 hPa 平均風後執行：分別以**5 個點**（新北、彭佳嶼、石垣島、SETW、SWTW）的平均風為上游風，
+驅動 `work/` 裡的 VAE 模式 (`leevortex.vae64x64_...pth`) 產生台灣 2 km 局地環流，並和同一時間 EC 10 m 風一起出圖，
+放在網頁「EC 與 AI 局地環流比較」（含整層平均風表格；網頁順序：動畫、逐 run 比較、探空、局地環流、過去預報封存）。原始程式 `work/local_circulation_from_args.py` 已修正路徑與邊界 NaN。
 本機測試：`.venv/bin/python work/local_flow_ec.py 2026120812`（需 torch、xarray、cfgrib）。

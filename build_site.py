@@ -118,7 +118,7 @@ def add_run(run):
                 sounding.pop("layer", None)
         print(f"{run} sounding: {len(sounding['sites'])} sites x {len(sounding['steps'])} times")
 
-    # AI 局地環流 vs EC 10 m 風 (work/local_flow_ec.py 產生)
+    # AI 局地環流 (5 個上游點) 與 EC 10 m 風 (work/local_flow_ec.py 產生)
     localflow = None
     lfmeta = os.path.join(figdir, "localflow", "localflow_meta.json")
     outdir = os.path.join(rundir, "img", "localflow")
@@ -127,11 +127,10 @@ def add_run(run):
         with open(lfmeta, encoding="utf-8") as fh:
             localflow = json.load(fh)
         os.makedirs(outdir)
-        for it in localflow["items"]:
-            src = os.path.join(figdir, "localflow", f"localflow_{run}_f{it['lead']:03d}.png")
-            if os.path.exists(src):
-                to_webp(src, os.path.join(outdir, f"f{it['lead']:03d}.webp"), q=80)
-        print(f"{run} localflow: {len(localflow['items'])} times ({localflow['name']})")
+        pngs = glob.glob(os.path.join(figdir, "localflow", "*.png"))
+        for f in pngs:
+            to_webp(f, os.path.join(outdir, os.path.basename(f)[:-4] + ".webp"), q=80)
+        print(f"{run} localflow: {len(localflow['items'])} times, {len(pngs)} images")
 
     # 逐 run 比較：有效時間 = 本報初始時間 的前幾報預報 (compare_runs.py 準備的圖)
     compare = []

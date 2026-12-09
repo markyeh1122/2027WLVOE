@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""用 EC 預報的地面–925 hPa 整層平均風（預設彭佳嶼）驅動 AI-TaiwanVVM 局地環流模式，
+"""用 EC 預報 5 個點 (新北、彭佳嶼、石垣島、SETW、SWTW) 的地面–925 hPa 整層平均風，分別當上游風驅動 AI-TaiwanVVM 局地環流模式，
 並和同一時間 EC 的 10 m 風場並排比較。
 
 用法 (在 repo 根目錄):
@@ -11,9 +11,10 @@
     figures/{KEY}/sounding/txt/ECMWF_layer_wind_sfc-925hPa_{RUN}.csv  (plot_sounding.py 產生)
     data/{KEY}/ifs_0p1_{RUN}_sfc.grib2                                 (download_ecmwf.py 產生；沒有則只畫 AI)
 輸出 (預設 figures/{KEY}/localflow/):
-    localflow_{RUN}_f{lead}.png   左 EC 10 m 風、右 AI 局地環流
-    localflow_meta.json           每個時間的上游風向風速 (build_site.py 讀取)
-    --npy 時另存 local_flow_{RUN}_f{lead}.npy (2, 320, 320)
+    ec_f{lead}.png                EC 10 m 風 (內插到 AI 模式的 2 km 網格)
+    ai_{site}_f{lead}.png         以該點平均風為上游風的 AI 局地環流 (紅星為上游點，在範圍內才標)
+    localflow_meta.json           每個時間各點的上游風向風速 (build_site.py 讀取)
+    --npy 時另存 ai_{site}_f{lead}.npy (2, 320, 320)
 """
 import argparse
 import csv
@@ -85,12 +86,25 @@ def tpe(valid):
     return t.strftime("%m/%d %H LST")
 
 
+def panel(lf, data, path, ltitle, rtitle, mark=None):
+    """畫一張流線圖 (含水平色階)，mark=(lat, lon) 時在圖上標出上游點 (在範圍內才畫)。"""
+    fig, ax = plt.subplots(figsize=(6, 7))
+    s = plotStreamLine(ax, lf.topo, data, "", rtitle, ltitle, vmax=VMAX)
+    if mark is not None:
+        la, lo = mark
+        if lf.lat[0] <= la <= lf.lat[-1] and lf.lon[0] <= lo <= lf.lon[-1]:
+            ax.plot(np.interp(lo, lf.lon, np.arange(lf.lon.size)), np.interp(la, lf.lat, np.arange(lf.lat.size)),
+                    marker="*", ms=18, mfc="#e8443a", mec="white", mew=1.5, zorder=5)
+    fig.colorbar(s.lines, ax=ax, orientation="horizontal", shrink=0.8, pad=0.03, label="wind speed (m/s)")
+    fig.savefig(path, dpi=90, bbox_inches="tight")
+    plt.close(fig)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run", nargs="?", help="YYYYMMDD (00Z) 或 YYYYMMDDHH")
     ap.add_argument("--csv")
     ap.add_argument("--grib")
-    ap.add_argument("--site", default="pengjia")
     ap.add_argument("--outdir")
     ap.add_argument("--npy", action="store_true", help="另存 AI 風場 npy")
     a = ap.parse_args()
@@ -106,13 +120,17 @@ def main():
         if not hit:
             sys.exit(f"找不到 {run} 的 layer-wind CSV，請用 --csv 指定")
         path = hit[0]
-    rows = [r for r in csv.DictReader(open(path, encoding="utf-8")) if r["site"] == a.site]
-    if not rows:
-        sys.exit(f"CSV 裡沒有站點 {a.site}")
+    rows = list(csv.DictReader(open(path, encoding="utf-8")))
     run = rows[0]["init_utc"]
+    sites, leads = [], []
+    for r in rows:  # 保持 CSV 的順序
+        if r["site"] not in [x["id"] for x in sites]:
+            sites.append({"id": r["site"], "name": r["name"], "lat": float(r["lat"]), "lon": float(r["lon"])})
+        if int(r["lead_h"]) not in leads:
+            leads.append(int(r["lead_h"]))
     outdir = a.outdir or os.path.join(ROOT, "figures", run_key(run), "localflow")
     os.makedirs(outdir, exist_ok=True)
-    for old in glob.glob(os.path.join(outdir, "localflow_*.png")):
+    for old in glob.glob(os.path.join(outdir, "*.png")) + glob.glob(os.path.join(outdir, "*.npy")):
         os.remove(old)
     print("CSV:", path)
 
@@ -128,27 +146,31 @@ def main():
         print("找不到", grib, "，只畫 AI")
 
     items = []
-    for r in rows:
-        wd, ws, lead = float(r["wdir_deg"]), float(r["wspd_ms"]), int(r["lead_h"])
-        flow = lf(wd, ws)
-        if a.npy:
-            np.save(os.path.join(outdir, f"local_flow_{run}_f{lead:03d}.npy"), flow)
-        has_ec = lead in ec
-        fig, axs = plt.subplots(1, 2 if has_ec else 1, figsize=(13 if has_ec else 7, 7.2), squeeze=False)
-        axs = axs[0]
-        if has_ec:
-            s = plotStreamLine(axs[0], lf.topo, ec[lead], "", "10 m wind", "ECMWF IFS", vmax=VMAX)
-        s = plotStreamLine(axs[-1], lf.topo, flow, "", f"upstream {r['name']} sfc-925hPa\nWD {wd:.0f}°  WS {ws:.1f} m/s",
-                           "AI-TaiwanVVM local flow", vmax=VMAX)
-        fig.suptitle(f"EC {run[:8]} {run[8:]}Z +{lead}h   valid {tpe(r['valid_utc'])}", fontsize=14)
-        fig.colorbar(s.lines, ax=list(axs), shrink=0.75, pad=0.02, label="wind speed (m/s)")
-        fig.savefig(os.path.join(outdir, f"localflow_{run}_f{lead:03d}.png"), dpi=100, bbox_inches="tight")
-        plt.close(fig)
-        items.append({"lead": lead, "wd": round(wd, 1), "ws": round(ws, 2), "ec": has_ec})
-        print(f"+{lead:3d}h  WD {wd:5.1f}  WS {ws:5.2f}  EC {'有' if has_ec else '無'}")
+    for lead in leads:
+        rr = {r["site"]: r for r in rows if int(r["lead_h"]) == lead}
+        valid = next(iter(rr.values()))["valid_utc"]
+        head = f"EC {run[:8]} {run[8:]}Z +{lead}h\nvalid {tpe(valid)}"
+        if lead in ec:
+            panel(lf, ec[lead], os.path.join(outdir, f"ec_f{lead:03d}.png"), head, "ECMWF IFS\n10 m wind")
+        wind = {}
+        for st in sites:
+            r = rr.get(st["id"])
+            if not r or r["wspd_ms"] in ("", "nan"):
+                continue
+            wd, ws = float(r["wdir_deg"]), float(r["wspd_ms"])
+            flow = lf(wd, ws)
+            if a.npy:
+                np.save(os.path.join(outdir, f"ai_{st['id']}_f{lead:03d}.npy"), flow)
+            panel(lf, flow, os.path.join(outdir, f"ai_{st['id']}_f{lead:03d}.png"), head,
+                  f"AI local flow, upstream {st['name']}\nWD {wd:.0f}°  WS {ws:.1f} m/s", mark=(st["lat"], st["lon"]))
+            wind[st["id"]] = [round(wd, 1), round(ws, 2)]
+        items.append({"lead": lead, "ec": lead in ec, "wind": wind})
+        print(f"+{lead:3d}h  EC {'有' if lead in ec else '無'}  " +
+              "  ".join(f"{k} {v[0]:.0f}°/{v[1]:.1f}" for k, v in wind.items()))
 
     with open(os.path.join(outdir, "localflow_meta.json"), "w", encoding="utf-8") as fh:
-        json.dump({"init": run, "site": a.site, "name": rows[0]["name"], "items": items}, fh, ensure_ascii=False)
+        json.dump({"init": run, "version": 2, "sites": [x["id"] for x in sites],
+                   "csv": os.path.basename(path), "items": items}, fh, ensure_ascii=False)
     print("輸出 ->", outdir)
 
 
