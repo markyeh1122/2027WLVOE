@@ -10,7 +10,7 @@
   10:00        下載 (雲端硬碟同步)：把前一晚的 00Z 與當天早上的 12Z 封存下載到本機
   08:05、20:05 只檢查：GitHub 排程 (08:00 畫 12Z、20:00 畫 00Z) 漏跑時從本機啟動
   登入時       下載一次，補齊關機期間漏掉的報
-連不上網路時 (例如剛從睡眠醒來) 每 5 分鐘重試一次，最多 6 次 (約 30 分鐘)。
+連不上網路時 (例如剛從睡眠醒來) 每 30 分鐘重試一次，最多 3 次 (約 1.5 小時，08:05 那次在 10:00 下載排程前結束)。
 
 用法: python3 sync_archive.py
 輸出: ~/2027WLVOE_archive/{YYYYMMDDHH}/ (桌面 2027WLVOE/archive 是它的捷徑)
@@ -114,8 +114,8 @@ def trigger_if_missing(rels):
         log(f"{', '.join(missing)} 尚未產生，但無法啟動 GitHub 流程：{(r.stderr or r.stdout).strip()}")
 
 
-RETRY_WAIT = int(os.environ.get("WLVOE_RETRY_WAIT", 300))   # 連不上網路時每 5 分鐘重試
-RETRY_MAX = int(os.environ.get("WLVOE_RETRY_MAX", 6))       # 最多重試 6 次 (共約 30 分鐘)
+RETRY_WAIT = int(os.environ.get("WLVOE_RETRY_WAIT", 1800))  # 連不上網路時每 30 分鐘重試
+RETRY_MAX = int(os.environ.get("WLVOE_RETRY_MAX", 3))       # 最多重試 3 次 (共約 1.5 小時，不會撞到 10:00 的排程)
 
 
 def releases_with_retry():
