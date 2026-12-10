@@ -10,6 +10,7 @@
   10:00        下載 (雲端硬碟同步)：把前一晚的 00Z 與當天早上的 12Z 封存下載到本機
   08:05、20:05 只檢查：GitHub 排程 (08:00 畫 12Z、20:00 畫 00Z) 漏跑時從本機啟動
   登入時       下載一次，補齊關機期間漏掉的報
+連不上網路時 (例如剛從睡眠醒來) 每 5 分鐘重試一次，最多 6 次 (約 30 分鐘)。
 
 用法: python3 sync_archive.py
 輸出: ~/2027WLVOE_archive/{YYYYMMDDHH}/ (桌面 2027WLVOE/archive 是它的捷徑)
@@ -113,15 +114,36 @@ def trigger_if_missing(rels):
         log(f"{', '.join(missing)} 尚未產生，但無法啟動 GitHub 流程：{(r.stderr or r.stdout).strip()}")
 
 
+RETRY_WAIT = int(os.environ.get("WLVOE_RETRY_WAIT", 300))   # 連不上網路時每 5 分鐘重試
+RETRY_MAX = int(os.environ.get("WLVOE_RETRY_MAX", 6))       # 最多重試 6 次 (共約 30 分鐘)
+
+
+def releases_with_retry():
+    """電腦剛從睡眠醒來時網路常還沒接上：失敗就等一下再試，避免錯過漏跑檢查。"""
+    import time
+    for i in range(RETRY_MAX + 1):
+        try:
+            rels = releases()
+            if i:
+                log(f"第 {i} 次重試成功，已連上網路")
+            return rels
+        except Exception as e:
+            if i == RETRY_MAX:
+                raise
+            log(f"無法取得 Releases 清單：{e}；{RETRY_WAIT // 60} 分鐘後重試 ({i + 1}/{RETRY_MAX})")
+            time.sleep(RETRY_WAIT)
+
+
 def main():
     os.makedirs(ARCHIVE, exist_ok=True)
+    hour = dt.datetime.now().hour   # 以啟動時間判斷排程種類 (重試等待後時間會變)
     try:
-        rels = releases()
-    except Exception as e:  # 沒網路等情況：記錄後結束，下次再補
-        log(f"無法取得 Releases 清單：{e}")
+        rels = releases_with_retry()
+    except Exception as e:  # 重試後仍沒網路：記錄後結束，下次排程再補
+        log(f"無法取得 Releases 清單 (已重試 {RETRY_MAX} 次，放棄)：{e}")
         return 1
     # 08 時與 20 時的排程只做「漏跑檢查」，下載留到 10:00 (加 --download 可強制下載)
-    if dt.datetime.now().hour in (8, 20) and "--download" not in sys.argv:
+    if hour in (8, 20) and "--download" not in sys.argv:
         try:
             trigger_if_missing(rels)
         except Exception as e:
