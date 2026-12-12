@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>2027冬季背風渦旋觀測實驗</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: one control strip above a white "chart sheet"; time readout leads, timeline sits under the map like a forecast-hour axis */
+:root {
+  --bg: #eef2f5;
+  --panel: #ffffff;
+  --fg: #1d2b3a;
+  --muted: #5b6b7b;
+  --line: #d3dbe3;
+  --accent: #3f74b0;
+  --accent-soft: #dfeaf5;
+  --track: #c9d4de;
+  --sheet: #ffffff;
+  --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f151c; --panel: #17202a; --fg: #e2e8ee; --muted: #93a1b0;
+    --line: #2a3644; --accent: #7aaee3; --accent-soft: #1f3247; --track: #33414f;
+    --sheet: #ffffff; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f151c; --panel: #17202a; --fg: #e2e8ee; --muted: #93a1b0;
+  --line: #2a3644; --accent: #7aaee3; --accent-soft: #1f3247; --track: #33414f;
+  --sheet: #ffffff; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+}
+.wrap {
+  max-width: 1320px; margin: 0 auto;
+  padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 14px;
+}
+
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; }
+h1 { margin: 0; font-size: 1.55rem; font-weight: 700; letter-spacing: 0.02em; text-wrap: balance; }
+.meta { color: var(--muted); font-family: var(--font-data); font-size: 0.84rem; }
+
+.panel {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 14px 16px; display: grid; gap: 12px;
+}
+
+/* top strip: product switch + time readout */
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.strip .readout { margin-left: auto; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button {
+  appearance: none; border: 0; background: transparent; color: var(--fg);
+  font: 500 0.92rem var(--font-body); padding: 7px 14px; cursor: pointer;
+}
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+:root[data-theme="dark"] .seg button[aria-pressed="true"] { color: #0f151c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .seg button[aria-pressed="true"] { color: #0f151c; } }
+.seg button:not([aria-pressed="true"]):hover { background: var(--accent-soft); }
+
+.readout { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; font-variant-numeric: tabular-nums; }
+.lead { font: 600 1.7rem var(--font-data); color: var(--accent); min-width: 5.2ch; }
+.tpe { font-size: 1.15rem; font-weight: 500; }
+.utc { font-family: var(--font-data); color: var(--muted); font-size: 0.9rem; }
+
+/* chart sheet(s) */
+.sheets { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.sheets.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sheet {
+  background: var(--sheet); border-radius: 6px; width: 100%;
+  /* keep the map + player controls inside one screen */
+  max-width: min(860px, max(320px, calc((100vh - 330px) * 1.09375)));
+  aspect-ratio: 1260 / 1152; display: grid; place-items: center; overflow: hidden;
+}
+.sheets.two .sheet { max-width: min(100%, max(320px, calc((100vh - 330px) * 1.09375))); }
+@media (max-width: 760px) { .sheet, .sheets.two .sheet { max-width: 100%; } }
+.sheet img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+/* player */
+.player { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.btns { display: inline-flex; gap: 6px; }
+.btn {
+  appearance: none; border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+  width: 40px; height: 36px; border-radius: 8px; cursor: pointer; display: grid; place-items: center;
+}
+.btn:hover { background: var(--accent-soft); }
+.btn.play { width: 52px; background: var(--accent); border-color: var(--accent); color: #fff; }
+:root[data-theme="dark"] .btn.play { color: #0f151c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn.play { color: #0f151c; } }
+.btn svg { width: 16px; height: 16px; fill: currentColor; }
+.speed { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.88rem; }
+.speed select {
+  font: 500 0.88rem var(--font-data); color: var(--fg); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px;
+}
+.loading { margin-left: auto; color: var(--muted); font: 0.82rem var(--font-data); }
+
+.timeline { display: grid; gap: 4px; }
+input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; height: 28px; cursor: pointer; }
+.ticks { position: relative; height: 34px; margin: 0 10px; }
+.tick {
+  position: absolute; transform: translateX(-50%); text-align: center; white-space: nowrap;
+  font: 0.75rem/1.3 var(--font-data); color: var(--muted); cursor: pointer;
+  background: none; border: 0; padding: 0;
+}
+.tick:first-child { transform: translateX(-10px); text-align: left; }
+.tick:first-child::before { margin-left: 10px; }
+.tick:last-child { transform: translateX(calc(-100% + 10px)); text-align: right; }
+.tick:last-child::before { margin-right: 10px; }
+.tick b { display: block; color: var(--fg); font-weight: 500; }
+.tick::before { content: ""; display: block; width: 1px; height: 5px; background: var(--track); margin: 0 auto 2px; }
+
+.runbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.runpick { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; font-size: 0.95rem; }
+.runpick select {
+  font: 600 0.95rem var(--font-data); color: var(--fg); background: var(--panel);
+  border: 1px solid var(--accent); border-radius: 8px; padding: 6px 10px; max-width: 100%;
+}
+h2 { margin: 0; font-size: 1.15rem; font-weight: 700; letter-spacing: 0.02em; }
+.pickers { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.pickers label { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9rem; }
+.pickers select {
+  font: 500 0.95rem var(--font-body); color: var(--fg); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; max-width: 100%;
+}
+.cmp-note { margin: 0; color: var(--muted); font-size: 0.88rem; }
+.cgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 1000px) { .cgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .cgrid { grid-template-columns: minmax(0, 1fr); } }
+.ccard { margin: 0; display: grid; gap: 6px; min-width: 0; }
+.ccard figcaption { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 0.9rem; }
+.ccard .lead-tag {
+  font: 600 0.78rem var(--font-data); padding: 2px 8px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent);
+}
+.ccard.ana .lead-tag { background: var(--accent); color: #fff; }
+:root[data-theme="dark"] .ccard.ana .lead-tag { color: #0f151c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ccard.ana .lead-tag { color: #0f151c; } }
+.ccard .run-lbl { font-family: var(--font-data); color: var(--muted); font-size: 0.82rem; }
+.ccard button {
+  appearance: none; border: 0; padding: 0; cursor: zoom-in; background: var(--sheet);
+  border-radius: 6px; overflow: hidden; display: block; width: 100%; aspect-ratio: 1260 / 1152;
+}
+.ccard button img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.lightbox {
+  position: fixed; inset: 0; z-index: 50; background: rgba(8, 12, 18, 0.88);
+  display: grid; place-items: center; cursor: zoom-out;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
+           calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+}
+.lightbox[hidden] { display: none; }
+.lightbox img { max-width: 100%; max-height: 100%; background: #fff; border-radius: 6px; }
+.lb-close {
+  position: absolute; top: calc(12px + env(safe-area-inset-top, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px)); width: 40px; height: 40px; border-radius: 50%;
+  border: 0; background: rgba(255, 255, 255, 0.15); color: #fff; font-size: 1.1rem; cursor: pointer;
+}
+.dlbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.dlbtn {
+  appearance: none; display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  font: 500 0.9rem var(--font-body); padding: 7px 14px; border-radius: 8px;
+  background: var(--accent); color: #fff; border: 1px solid var(--accent);
+}
+:root[data-theme="dark"] .dlbtn:not(.ghost) { color: #0f151c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dlbtn:not(.ghost) { color: #0f151c; } }
+.dlbtn.ghost { background: var(--panel); color: var(--fg); border-color: var(--line); }
+.dlbtn.ghost:hover { background: var(--accent-soft); }
+.dlbtn svg { width: 14px; height: 14px; fill: currentColor; }
+.dlbtn[disabled] { opacity: 0.6; cursor: default; }
+.dlname { font: 0.82rem var(--font-data); color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
+.dlmsg { font-size: 0.85rem; color: var(--muted); }
+.sheet.snd { aspect-ratio: 1056 / 1100; max-width: min(860px, max(320px, calc((100vh - 200px) * 0.96))); }
+@media (max-width: 760px) { .sheet.snd { max-width: 100%; } }
+/* 地面–925 hPa 整層平均風 */
+.lw { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; max-width: 640px; }
+.lw-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 6px; }
+.lw-head h3 { margin: 0; font-size: 0.98rem; }
+.lw-head small { color: var(--muted); font-size: 0.8rem; }
+.lw table { width: 100%; border-collapse: collapse; font: 0.9rem var(--font-data); }
+.lw th { font: 500 0.8rem var(--font-body); color: var(--muted); text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.lw th:first-child, .lw td:first-child { text-align: left; font-family: var(--font-body); }
+.lw td { text-align: right; padding: 5px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.lw tr:last-child td { border-bottom: 0; }
+.lw tbody tr { cursor: pointer; }
+.lw tbody tr:hover td { background: var(--accent-soft); }
+.lw tbody tr[aria-selected="true"] td { background: var(--accent-soft); font-weight: 600; }
+.lw .arw { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; fill: var(--accent); }
+.lw-foot { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin-top: 6px; font-size: 0.8rem; color: var(--muted); }
+.lw-foot a { color: var(--accent); }
+.arc-note { margin: 0 0 8px; color: var(--muted); font-size: 0.85rem; }
+.arc-note a { color: var(--accent); }
+.arc { max-width: 640px; max-height: 420px; overflow: auto; }
+.arc td a { color: var(--accent); }
+.arc .on { color: var(--muted); font-size: 0.75rem; margin-left: 4px; }
+.arc tbody tr { cursor: default; }
+@media (max-width: 520px) { .lw td:first-child { white-space: normal; } .lw .kt { display: none; } }
+/* EC 與 AI 局地環流比較 */
+#localflow .lw { margin-bottom: 4px; }
+.ccard.lfc button { aspect-ratio: 496 / 608; }
+.foot { color: var(--muted); font-size: 0.82rem; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+kbd {
+  font: 0.75rem var(--font-data); border: 1px solid var(--line); border-bottom-width: 2px;
+  border-radius: 4px; padding: 0 5px; background: var(--panel); color: var(--fg);
+}
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 760px) {
+  .sheets.two { grid-template-columns: minmax(0, 1fr); }
+  .lead { font-size: 1.4rem; }
+  .loading { margin-left: 0; width: 100%; }
+  .tick span { display: none; }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>2027冬季背風渦旋觀測實驗</h1>
+    <div class="runbar">
+      <label class="runpick" for="run">初始時間
+        <select id="run"></select>
+      </label>
+      <span class="meta" id="meta">ECMWF IFS 0.1° · 21–26°N, 118–125°E</span>
+    </div>
+  </header>
+
+  <section class="panel" aria-label="預報動畫" id="anim">
+    <div class="strip">
+      <div class="seg" role="group" aria-label="選擇圖層">
+        <button type="button" id="v-mslp" data-view="mslp" aria-pressed="true">海平面氣壓 + 10 m 風</button>
+        <button type="button" id="v-850" data-view="850" aria-pressed="false">850 hPa 高度 + 風</button>
+        <button type="button" id="v-both" data-view="both" aria-pressed="false">並排</button>
+        <button type="button" id="v-lcc" data-view="lcc" aria-pressed="false">海平面氣壓 + 10 m 風 + 低雲</button>
+      </div>
+      <div class="seg" role="group" aria-label="風場呈現方式" id="wind-seg">
+        <button type="button" id="w-barb" data-wind="barb" aria-pressed="true">風羽</button>
+        <button type="button" id="w-stream" data-wind="stream" aria-pressed="false">流線</button>
+      </div>
+      <div class="readout" aria-live="polite">
+        <span class="lead" id="lead">+0 h</span>
+        <span class="tpe" id="tpe">台北時間</span>
+        <span class="utc" id="utc">UTC</span>
+      </div>
+    </div>
+
+    <div class="sheets" id="sheets"></div>
+
+    <div class="player">
+      <div class="btns">
+        <button class="btn" type="button" id="prev" aria-label="上一個時次" title="上一個時次 (←)">
+          <svg viewBox="0 0 16 16"><path d="M3 2h2v12H3zM14 2v12L6 8z"/></svg>
+        </button>
+        <button class="btn play" type="button" id="play" aria-label="播放" title="播放 / 暫停 (空白鍵)">
+          <svg viewBox="0 0 16 16" id="play-ico"><path d="M4 2l10 6-10 6z"/></svg>
+        </button>
+        <button class="btn" type="button" id="next" aria-label="下一個時次" title="下一個時次 (→)">
+          <svg viewBox="0 0 16 16"><path d="M11 2h2v12h-2zM2 2v12l8-6z"/></svg>
+        </button>
+      </div>
+      <label class="speed" for="speed">速度
+        <select id="speed">
+          <option value="1000">慢 (1 張/秒)</option>
+          <option value="500" selected>中 (2 張/秒)</option>
+          <option value="250">快 (4 張/秒)</option>
+          <option value="150">很快 (約 7 張/秒)</option>
+        </select>
+      </label>
+      <span class="loading" id="loading">載入圖片中…</span>
+    </div>
+
+    <div class="timeline">
+      <input type="range" id="slider" min="0" max="40" value="0" step="1" aria-label="預報時數">
+      <div class="ticks" id="ticks"></div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="cmp-h" id="compare" hidden>
+    <div class="strip">
+      <h2 id="cmp-h">模式逐 run 比較</h2>
+      <div class="seg" role="group" aria-label="比較圖層">
+        <button type="button" data-cmp="mslp" aria-pressed="true">海平面氣壓 + 10 m 風</button>
+        <button type="button" data-cmp="850" aria-pressed="false">850 hPa 高度 + 風</button>
+      </div>
+      <div class="readout"><span class="tpe" id="cmp-valid"></span><span class="utc" id="cmp-utc"></span></div>
+    </div>
+    <p class="cmp-note">同一個有效時間（台北早上 08 時：00Z 報為本報初始時間，12Z 報為 12 小時後），由近到遠排列前幾報同一時次（00Z 或 12Z）的預報；分析場為該時間 00Z 報的初始場。風羽或流線跟上方動畫的設定相同，點圖可放大。</p>
+    <div class="cgrid" id="cgrid"></div>
+  </section>
+
+  <div class="lightbox" id="lightbox" hidden>
+    <button type="button" class="lb-close" id="lb-close" aria-label="關閉">✕</button>
+    <img id="lb-img" alt="">
+  </div>
+
+  <section class="panel" aria-labelledby="snd-h" id="sounding" hidden>
+    <div class="strip">
+      <h2 id="snd-h">預報探空</h2>
+      <div class="pickers">
+        <label for="snd-site">地點
+          <select id="snd-site"></select>
+        </label>
+        <label for="snd-time">時間
+          <select id="snd-time"></select>
+        </label>
+      </div>
+      <div class="readout"><span class="utc" id="snd-info"></span></div>
+    </div>
+    <div class="dlbar" id="snd-dl" hidden>
+      <button type="button" class="dlbtn" id="dl-one">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 1h2v8l3-3 1.4 1.4L8 12.8 2.6 7.4 4 6l3 3z"/><path d="M2 13h12v2H2z"/></svg>
+        <span>下載此探空文字檔</span>
+      </button>
+      <button type="button" class="dlbtn ghost" id="dl-all">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 1h2v8l3-3 1.4 1.4L8 12.8 2.6 7.4 4 6l3 3z"/><path d="M2 13h12v2H2z"/></svg>
+        <span>下載本報全部探空 (zip)</span>
+      </button>
+      <span class="dlname" id="dl-name"></span>
+      <span class="dlmsg" id="dl-msg" role="status"></span>
+    </div>
+    <div class="sheets"><div class="sheet snd"><img id="snd-img" alt="預報探空圖"></div></div>
+  </section>
+
+
+  <section class="panel" aria-labelledby="lf-h" id="localflow" hidden>
+    <div class="strip">
+      <h2 id="lf-h">EC 與 AI 局地環流比較</h2>
+      <div class="seg" role="group" aria-label="局地環流風場呈現方式">
+        <button type="button" data-wind="barb" aria-pressed="true">風羽</button>
+        <button type="button" data-wind="stream" aria-pressed="false">流線</button>
+      </div>
+      <div class="pickers">
+        <label for="lf-time">時間
+          <select id="lf-time"></select>
+        </label>
+      </div>
+      <div class="readout"><span class="utc" id="lf-info"></span></div>
+    </div>
+    <p class="cmp-note">把 5 個點的地面–925 hPa 整層平均風分別當作上游風，驅動 AI-TaiwanVVM 局地環流模式，和同一時間 ECMWF IFS 的 10 m 風並排比較。底色為風速 (kt)，風羽 / 流線與上方動畫同步切換；紅星為上游點位置（在模式範圍內才標出），點圖可放大；點表格中的一列可放大該點的環流圖。</p>
+    <div class="lw" id="lw">
+      <div class="lw-head">
+        <h3>地面–925 hPa 整層平均風</h3>
+        <small id="lw-time"></small>
+      </div>
+      <table>
+        <thead><tr><th scope="col">地點</th><th scope="col">風向 (°)</th><th scope="col">風速 (m/s)</th><th scope="col" class="kt">風速 (kt)</th></tr></thead>
+        <tbody id="lw-body"></tbody>
+      </table>
+      <div class="lw-foot">
+        <span>氣壓加權向量平均；箭頭指向風的去向，點一列可放大該點的環流圖</span>
+        <a id="lw-csv" href="#" download>下載本報全部時間 (CSV)</a>
+      </div>
+    </div>
+    <div class="cgrid" id="lf-grid"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="arc-h" id="archive" hidden>
+    <div class="strip"><h2 id="arc-h">過去預報封存</h2></div>
+    <p class="arc-note">網站只顯示最近一週的預報。每一報的完整內容（動畫、逐 run 比較、探空圖與 .edt.txt）都封存成 zip，可在下方下載<span id="arc-drive" hidden>，或到 <a id="arc-drive-a" href="#" target="_blank" rel="noopener">Google 雲端硬碟</a> 直接瀏覽</span>。zip 解壓後打開資料夾內的圖檔即可。</p>
+    <div class="lw arc">
+      <table>
+        <thead><tr><th scope="col">初始日期</th><th scope="col">00Z（台北 08 時）</th><th scope="col">12Z（台北 20 時）</th></tr></thead>
+        <tbody id="arc-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="foot">
+    <span>資料來源：ECMWF Open Data（Google Cloud），IFS HRES 0.1°，00Z 與 12Z（12Z 自 12/1 起），每 3 小時一個時次</span>
+    <span>快捷鍵：<kbd>空白</kbd> 播放/暫停 · <kbd>←</kbd><kbd>→</kbd> 切換時次 · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> 切換圖層 · <kbd>W</kbd> 風羽/流線</span>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+(function () {
+  // M = { runs: [ { init: "2026111300", steps: [...], sounding: {...} | null }, ... ] }  (新 → 舊)
+  var M = {"runs": [{"init": "2026121200", "steps": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120], "extra": ["lcc"], "sounding": {"init": "2026121200", "steps": [0, 24, 48, 72, 96, 120], "layer": {"top": 925, "csv": "ECMWF_layer_wind_sfc-925hPa_2026121200.csv"}, "sites": [{"id": "banqiao", "name": "新北氣象站 (46692)", "lat": 24.96, "lon": 121.53, "txt": {"0": "46692-2026121200.edt.txt", "24": "46692-2026121300.edt.txt", "48": "46692-2026121400.edt.txt", "72": "46692-2026121500.edt.txt", "96": "46692-2026121600.edt.txt", "120": "46692-2026121700.edt.txt"}, "layer": {"0": [79.3, 11.08], "24": [276.9, 1.06], "48": [16.4, 4.04], "72": [66.8, 7.58], "96": [106.2, 8.92], "120": [79.5, 7.71]}}, {"id": "pengjia", "name": "彭佳嶼氣象站 (46695)", "lat": 25.628, "lon": 122.08, "txt": {"0": "46695-2026121200.edt.txt", "24": "46695-2026121300.edt.txt", "48": "46695-2026121400.edt.txt", "72": "46695-2026121500.edt.txt", "96": "46695-2026121600.edt.txt", "120": "46695-2026121700.edt.txt"}, "layer": {"0": [53.3, 13.14], "24": [183.7, 10.97], "48": [9.1, 12.72], "72": [38.2, 11.6], "96": [87.5, 6.51], "120": [59.1, 11.59]}}, {"id": "ishigaki", "name": "石垣島氣象站 (47918)", "lat": 24.337, "lon": 124.164, "txt": {"0": "47918-2026121200.edt.txt", "24": "47918-2026121300.edt.txt", "48": "47918-2026121400.edt.txt", "72": "47918-2026121500.edt.txt", "96": "47918-2026121600.edt.txt", "120": "47918-2026121700.edt.txt"}, "layer": {"0": [65.1, 10.7], "24": [163.6, 10.44], "48": [313.5, 5.52], "72": [26.4, 10.55], "96": [56.7, 5.84], "120": [72.5, 7.94]}}, {"id": "setw", "name": "SETW (21.5°N, 123.25°E)", "lat": 21.5, "lon": 123.25, "txt": {"0": "SETW-2026121200.edt.txt", "24": "SETW-2026121300.edt.txt", "48": "SETW-2026121400.edt.txt", "72": "SETW-2026121500.edt.txt", "96": "SETW-2026121600.edt.txt", "120": "SETW-2026121700.edt.txt"}, "layer": {"0": [80.6, 11.15], "24": [138.0, 8.11], "48": [175.2, 4.37], "72": [40.8, 14.5], "96": [62.5, 12.17], "120": [94.3, 9.11]}}, {"id": "swtw", "name": "SWTW (21.5°N, 118.5°E)", "lat": 21.5, "lon": 118.5, "txt": {"0": "SWTW-2026121200.edt.txt", "24": "SWTW-2026121300.edt.txt", "48": "SWTW-2026121400.edt.txt", "72": "SWTW-2026121500.edt.txt", "96": "SWTW-2026121600.edt.txt", "120": "SWTW-2026121700.edt.txt"}, "layer": {"0": [42.8, 11.93], "24": [127.8, 10.8], "48": [10.2, 7.32], "72": [50.2, 11.37], "96": [75.9, 9.69], "120": [82.1, 11.23]}}], "zip": "ECMWF_IFS_sounding_2026121200.zip"}, "compare": [{"init": "2026121100", "lead": 24}, {"init": "2026121000", "lead": 48}, {"init": "2026120900", "lead": 72}, {"init": "2026120800", "lead": 96}, {"init": "2026120700", "lead": 120}], "cmp_valid": "2026121200", "localflow": {"init": "2026121200", "version": 3, "sites": ["banqiao", "pengjia", "ishigaki", "setw", "swtw"], "csv": "ECMWF_layer_wind_sfc-925hPa_2026121200.csv", "items": [{"lead": 0, "ec": true, "wind": {"banqiao": [79.3, 11.08], "pengjia": [53.3, 13.14], "ishigaki": [65.1, 10.7], "setw": [80.6, 11.15], "swtw": [42.8, 11.93]}}, {"lead": 24, "ec": true, "wind": {"banqiao": [276.9, 1.06], "pengjia": [183.7, 10.97], "ishigaki": [163.6, 10.44], "setw": [138.0, 8.11], "swtw": [127.8, 10.8]}}, {"lead": 48, "ec": true, "wind": {"banqiao": [16.4, 4.04], "pengjia": [9.1, 12.72], "ishigaki": [313.5, 5.52], "setw": [175.2, 4.37], "swtw": [10.2, 7.32]}}, {"lead": 72, "ec": true, "wind": {"banqiao": [66.8, 7.58], "pengjia": [38.2, 11.6], "ishigaki": [26.4, 10.55], "setw": [40.8, 14.5], "swtw": [50.2, 11.37]}}, {"lead": 96, "ec": true, "wind": {"banqiao": [106.2, 8.92], "pengjia": [87.5, 6.51], "ishigaki": [56.7, 5.84], "setw": [62.5, 12.17], "swtw": [75.9, 9.69]}}, {"lead": 120, "ec": true, "wind": {"banqiao": [79.5, 7.71], "pengjia": [59.1, 11.59], "ishigaki": [72.5, 7.94], "setw": [94.3, 9.11], "swtw": [82.1, 11.23]}}]}}, {"init": "2026121112", "steps": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120], "extra": ["lcc"], "sounding": {"init": "2026121112", "steps": [12, 36, 60, 84, 108], "layer": {"top": 925, "csv": "ECMWF_layer_wind_sfc-925hPa_2026121112.csv"}, "sites": [{"id": "banqiao", "name": "新北氣象站 (46692)", "lat": 24.96, "lon": 121.53, "txt": {"12": "46692-2026121200.edt.txt", "36": "46692-2026121300.edt.txt", "60": "46692-2026121400.edt.txt", "84": "46692-2026121500.edt.txt", "108": "46692-2026121600.edt.txt"}, "layer": {"12": [78.5, 11.03], "36": [227.6, 0.51], "60": [18.4, 4.62], "84": [65.4, 7.04], "108": [105.0, 8.1]}}, {"id": "pengjia", "name": "彭佳嶼氣象站 (46695)", "lat": 25.628, "lon": 122.08, "txt": {"12": "46695-2026121200.edt.txt", "36": "46695-2026121300.edt.txt", "60": "46695-2026121400.edt.txt", "84": "46695-2026121500.edt.txt", "108": "46695-2026121600.edt.txt"}, "layer": {"12": [56.7, 13.73], "36": [194.4, 10.55], "60": [10.4, 14.5], "84": [37.3, 11.27], "108": [80.8, 6.65]}}, {"id": "ishigaki", "name": "石垣島氣象站 (47918)", "lat": 24.337, "lon": 124.164, "txt": {"12": "47918-2026121200.edt.txt", "36": "47918-2026121300.edt.txt", "60": "47918-2026121400.edt.txt", "84": "47918-2026121500.edt.txt", "108": "47918-2026121600.edt.txt"}, "layer": {"12": [55.9, 10.81], "36": [166.9, 9.24], "60": [319.1, 6.34], "84": [28.1, 10.11], "108": [62.4, 4.57]}}, {"id": "setw", "name": "SETW (21.5°N, 123.25°E)", "lat": 21.5, "lon": 123.25, "txt": {"12": "SETW-2026121200.edt.txt", "36": "SETW-2026121300.edt.txt", "60": "SETW-2026121400.edt.txt", "84": "SETW-2026121500.edt.txt", "108": "SETW-2026121600.edt.txt"}, "layer": {"12": [80.7, 9.53], "36": [146.5, 6.68], "60": [188.3, 5.64], "84": [41.7, 14.21], "108": [66.1, 11.82]}}, {"id": "swtw", "name": "SWTW (21.5°N, 118.5°E)", "lat": 21.5, "lon": 118.5, "txt": {"12": "SWTW-2026121200.edt.txt", "36": "SWTW-2026121300.edt.txt", "60": "SWTW-2026121400.edt.txt", "84": "SWTW-2026121500.edt.txt", "108": "SWTW-2026121600.edt.txt"}, "layer": {"12": [43.0, 12.12], "36": [124.8, 10.36], "60": [14.1, 10.41], "84": [50.3, 11.06], "108": [78.4, 9.25]}}], "zip": "ECMWF_IFS_sounding_2026121112.zip"}, "compare": [{"init": "2026121112", "lead": 12}, {"init": "2026121012", "lead": 36}, {"init": "2026120912", "lead": 60}, {"init": "2026120812", "lead": 84}, {"init": "2026120712", "lead": 108}], "cmp_valid": "2026121200", "localflow": {"init": "2026121112", "version": 3, "sites": ["banqiao", "pengjia", "ishigaki", "setw", "swtw"], "csv": "ECMWF_layer_wind_sfc-925hPa_2026121112.csv", "items": [{"lead": 12, "ec": true, "wind": {"banqiao": [78.5, 11.03], "pengjia": [56.7, 13.73], "ishigaki": [55.9, 10.81], "setw": [80.7, 9.53], "swtw": [43.0, 12.12]}}, {"lead": 36, "ec": true, "wind": {"banqiao": [227.6, 0.51], "pengjia": [194.4, 10.55], "ishigaki": [166.9, 9.24], "setw": [146.5, 6.68], "swtw": [124.8, 10.36]}}, {"lead": 60, "ec": true, "wind": {"banqiao": [18.4, 4.62], "pengjia": [10.4, 14.5], "ishigaki": [319.1, 6.34], "setw": [188.3, 5.64], "swtw": [14.1, 10.41]}}, {"lead": 84, "ec": true, "wind": {"banqiao": [65.4, 7.04], "pengjia": [37.3, 11.27], "ishigaki": [28.1, 10.11], "setw": [41.7, 14.21], "swtw": [50.3, 11.06]}}, {"lead": 108, "ec": true, "wind": {"banqiao": [105.0, 8.1], "pengjia": [80.8, 6.65], "ishigaki": [62.4, 4.57], "setw": [66.1, 11.82], "swtw": [78.4, 9.25]}}]}}, {"init": "2026121100", "steps": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120], "extra": ["lcc"], "sounding": {"init": "2026121100", "steps": [0, 24, 48, 72, 96, 120], "layer": {"top": 925, "csv": "ECMWF_layer_wind_sfc-925hPa_2026121100.csv"}, "sites": [{"id": "banqiao", "name": "新北氣象站 (46692)", "lat": 24.96, "lon": 121.53, "txt": {"0": "46692-2026121100.edt.txt", "24": "46692-2026121200.edt.txt", "48": "46692-2026121300.edt.txt", "72": "46692-2026121400.edt.txt", "96": "46692-2026121500.edt.txt", "120": "46692-2026121600.edt.txt"}, "layer": {"0": [86.5, 7.63], "24": [83.8, 11.71], "48": [215.8, 1.22], "72": [1.4, 3.41], "96": [67.3, 6.6], "120": [103.4, 8.76]}}, {"id": "pengjia", "name": "彭佳嶼氣象站 (46695)", "lat": 25.628, "lon": 122.08, "txt": {"0": "46695-2026121100.edt.txt", "24": "46695-2026121200.edt.txt", "48": "46695-2026121300.edt.txt", "72": "46695-2026121400.edt.txt", "96": "46695-2026121500.edt.txt", "120": "46695-2026121600.edt.txt"}, "layer": {"0": [52.8, 10.05], "24": [58.3, 12.63], "48": [195.9, 9.23], "72": [4.4, 12.81], "96": [35.3, 12.08], "120": [79.3, 7.32]}}, {"id": "ishigaki", "name": "石垣島氣象站 (47918)", "lat": 24.337, "lon": 124.164, "txt": {"0": "47918-2026121100.edt.txt", "24": "47918-2026121200.edt.txt", "48": "47918-2026121300.edt.txt", "72": "47918-2026121400.edt.txt", "96": "47918-2026121500.edt.txt", "120": "47918-2026121600.edt.txt"}, "layer": {"0": [59.1, 12.4], "24": [57.1, 10.95], "48": [171.5, 9.14], "72": [288.8, 4.35], "96": [31.8, 10.81], "120": [62.9, 7.25]}}, {"id": "setw", "name": "SETW (21.5°N, 123.25°E)", "lat": 21.5, "lon": 123.25, "txt": {"0": "SETW-2026121100.edt.txt", "24": "SETW-2026121200.edt.txt", "48": "SETW-2026121300.edt.txt", "72": "SETW-2026121400.edt.txt", "96": "SETW-2026121500.edt.txt", "120": "SETW-2026121600.edt.txt"}, "layer": {"0": [92.3, 4.41], "24": [81.3, 8.92], "48": [141.6, 7.66], "72": [153.7, 2.85], "96": [52.3, 9.03], "120": [73.2, 9.41]}}, {"id": "swtw", "name": "SWTW (21.5°N, 118.5°E)", "lat": 21.5, "lon": 118.5, "txt": {"0": "SWTW-2026121100.edt.txt", "24": "SWTW-2026121200.edt.txt", "48": "SWTW-2026121300.edt.txt", "72": "SWTW-2026121400.edt.txt", "96": "SWTW-2026121500.edt.txt", "120": "SWTW-2026121600.edt.txt"}, "layer": {"0": [71.4, 8.84], "24": [50.2, 13.68], "48": [122.0, 10.63], "72": [18.7, 7.78], "96": [52.1, 12.47], "120": [72.8, 11.63]}}], "zip": "ECMWF_IFS_sounding_2026121100.zip"}, "compare": [{"init": "2026121000", "lead": 24}, {"init": "2026120900", "lead": 48}, {"init": "2026120800", "lead": 72}, {"init": "2026120700", "lead": 96}, {"init": "2026120600", "lead": 120}], "cmp_valid": "2026121100", "localflow": {"init": "2026121100", "version": 3, "sites": ["banqiao", "pengjia", "ishigaki", "setw", "swtw"], "csv": "ECMWF_layer_wind_sfc-925hPa_2026121100.csv", "items": [{"lead": 0, "ec": true, "wind": {"banqiao": [86.5, 7.63], "pengjia": [52.8, 10.05], "ishigaki": [59.1, 12.4], "setw": [92.3, 4.41], "swtw": [71.4, 8.84]}}, {"lead": 24, "ec": true, "wind": {"banqiao": [83.8, 11.71], "pengjia": [58.3, 12.63], "ishigaki": [57.1, 10.95], "setw": [81.3, 8.92], "swtw": [50.2, 13.68]}}, {"lead": 48, "ec": true, "wind": {"banqiao": [215.8, 1.22], "pengjia": [195.9, 9.23], "ishigaki": [171.5, 9.14], "setw": [141.6, 7.66], "swtw": [122.0, 10.63]}}, {"lead": 72, "ec": true, "wind": {"banqiao": [1.4, 3.41], "pengjia": [4.4, 12.81], "ishigaki": [288.8, 4.35], "setw": [153.7, 2.85], "swtw": [18.7, 7.78]}}, {"lead": 96, "ec": true, "wind": {"banqiao": [67.3, 6.6], "pengjia": [35.3, 12.08], "ishigaki": [31.8, 10.81], "setw": [52.3, 9.03], "swtw": [52.1, 12.47]}}, {"lead": 120, "ec": true, "wind": {"banqiao": [103.4, 8.76], "pengjia": [79.3, 7.32], "ishigaki": [62.9, 7.25], "setw": [73.2, 9.41], "swtw": [72.8, 11.63]}}]}}, {"init": "2026121012", "steps": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120], "extra": ["lcc"], "sounding": {"init": "2026121012", "steps": [12, 36, 60, 84, 108], "layer": {"top": 925, "csv": "ECMWF_layer_wind_sfc-925hPa_2026121012.csv"}, "sites": [{"id": "banqiao", "name": "新北氣象站 (46692)", "lat": 24.96, "lon": 121.53, "txt": {"12": "46692-2026121100.edt.txt", "36": "46692-2026121200.edt.txt", "60": "46692-2026121300.edt.txt", "84": "46692-2026121400.edt.txt", "108": "46692-2026121500.edt.txt"}, "layer": {"12": [80.5, 8.5], "36": [80.2, 12.81], "60": [209.4, 0.74], "84": [14.1, 3.94], "108": [64.7, 7.19]}}, {"id": "pengjia", "name": "彭佳嶼氣象站 (46695)", "lat": 25.628, "lon": 122.08, "txt": {"12": "46695-2026121100.edt.txt", "36": "46695-2026121200.edt.txt", "60": "46695-2026121300.edt.txt", "84": "46695-2026121400.edt.txt", "108": "46695-2026121500.edt.txt"}, "layer": {"12": [51.2, 10.85], "36": [59.9, 13.44], "60": [177.8, 11.35], "84": [5.8, 12.99], "108": [37.0, 11.7]}}, {"id": "ishigaki", "name": "石垣島氣象站 (47918)", "lat": 24.337, "lon": 124.164, "txt": {"12": "47918-2026121100.edt.txt", "36": "47918-2026121200.edt.txt", "60": "47918-2026121300.edt.txt", "84": "47918-2026121400.edt.txt", "108": "47918-2026121500.edt.txt"}, "layer": {"12": [57.1, 12.95], "36": [67.7, 11.46], "60": [174.6, 7.63], "84": [290.6, 4.74], "108": [28.6, 11.36]}}, {"id": "setw", "name": "SETW (21.5°N, 123.25°E)", "lat": 21.5, "lon": 123.25, "txt": {"12": "SETW-2026121100.edt.txt", "36": "SETW-2026121200.edt.txt", "60": "SETW-2026121300.edt.txt", "84": "SETW-2026121400.edt.txt", "108": "SETW-2026121500.edt.txt"}, "layer": {"12": [97.3, 5.57], "36": [76.8, 8.7], "60": [140.9, 7.1], "84": [162.5, 2.8], "108": [50.5, 11.7]}}, {"id": "swtw", "name": "SWTW (21.5°N, 118.5°E)", "lat": 21.5, "lon": 118.5, "txt": {"12": "SWTW-2026121100.edt.txt", "36": "SWTW-2026121200.edt.txt", "60": "SWTW-2026121300.edt.txt", "84": "SWTW-2026121400.edt.txt", "108": "SWTW-2026121500.edt.txt"}, "layer": {"12": [69.0, 9.78], "36": [63.1, 12.21], "60": [123.3, 11.17], "84": [17.6, 7.75], "108": [48.1, 12.54]}}], "zip": "ECMWF_IFS_sounding_2026121012.zip"}, "compare": [{"init": "2026121012", "lead": 12}, {"init": "2026120912", "lead": 36}, {"init": "2026120812", "lead": 60}, {"init": "2026120712", "lead": 84}, {"init": "2026120612", "lead": 108}], "cmp_valid": "2026121100", "localflow": {"init": "2026121012", "version": 3, "sites": ["banqiao", "pengjia", "ishigaki", "setw", "swtw"], "csv": "ECMWF_layer_wind_sfc-925hPa_2026121012.csv", "items": [{"lead": 12, "ec": true, "wind": {"banqiao": [80.5, 8.5], "pengjia": [51.2, 10.85], "ishigaki": [57.1, 12.95], "setw": [97.3, 5.57], "swtw": [69.0, 9.78]}}, {"lead": 36, "ec": true, "wind": {"banqiao": [80.2, 12.81], "pengjia": [59.9, 13.44], "ishigaki": [67.7, 11.46], "setw": [76.8, 8.7], "swtw": [63.1, 12.21]}}, {"lead": 60, "ec": true, "wind": {"banqiao": [209.4, 0.74], "pengjia": [177.8, 11.35], "ishigaki": [174.6, 7.63], "setw": [140.9, 7.1], "swtw": [123.3, 11.17]}}, {"lead": 84, "ec": true, "wind": {"banqiao": [14.1, 3.94], "pengjia": [5.8, 12.99], "ishigaki": [290.6, 4.74], "setw": [162.5, 2.8], "swtw": [17.6, 7.75]}}, {"lead": 108, "ec": true, "wind": {"banqiao": [64.7, 7.19], "pengjia": [37.0, 11.7], "ishigaki": [28.6, 11.36], "setw": [50.5, 11.7], "swtw": [48.1, 12.54]}}]}}, {"init": "2026121000", "steps": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120], "extra": ["lcc"], "sounding": {"init": "2026121000", "steps": [0, 24, 48, 72, 96, 120], "layer": {"top": 925, "csv": "ECMWF_layer_wind_sfc-925hPa_2026121000.csv"}, "sites": [{"id": "banqiao", "name": "新北氣象站 (46692)", "lat": 24.96, "lon": 121.53, "txt": {"0": "46692-2026121000.edt.txt", "24": "46692-2026121100.edt.txt", "48": "46692-2026121200.edt.txt", "72": "46692-2026121300.edt.txt", "96": "46692-2026121400.edt.txt", "120": "46692-2026121500.edt.txt"}, "layer": {"0": [47.2, 3.88], "24": [81.5, 9.3], "48": [88.1, 11.79], "72": [41.3, 0.41], "96": [46.6, 3.16], "120": [64.1, 7.06]}}, {"id": "pengjia", "name": "彭佳嶼氣象站 (46695)", "lat": 25.628, "lon": 122.08, "txt": {"0": "46695-2026121000.edt.txt", "24": "46695-2026121100.edt.txt", "48": "46695-2026121200.edt.txt", "72": "46695-2026121300.edt.txt", "96": "46695-2026121400.edt.txt", "120": "46695-2026121500.edt.txt"}, "layer": {"0": [21.0, 12.61], "24": [54.8, 11.69], "48": [69.8, 13.62], "72": [161.9, 13.72], "96": [8.5, 8.31], "120": [34.8, 12.67]}}, {"id": "ishigaki", "name": "石垣島氣象站 (47918)", "lat": 24.337, "lon": 124.164, "txt": {"0": "47918-2026121000.edt.txt", "24": "47918-2026121100.edt.txt", "48": "47918-2026121200.edt.txt", "72": "47918-2026121300.edt.txt", "96": "47918-2026121400.edt.txt", "120": "47918-2026121500.edt.txt"}, "layer": {"0": [242.5, 3.98], "24": [53.7, 11.29], "48": [65.7, 10.07], "72": [135.0, 10.23], "96": [234.5, 3.55], "120": [38.3, 11.86]}}, {"id": "setw", "name": "SETW (21.5°N, 123.25°E)", "lat": 21.5, "lon": 123.25, "txt": {"0": "SETW-2026121000.edt.txt", "24": "SETW-2026121100.edt.txt", "48": "SETW-2026121200.edt.txt", "72": "SETW-2026121300.edt.txt", "96": "SETW-2026121400.edt.txt", "120": "SETW-2026121500.edt.txt"}, "layer": {"0": [152.1, 3.19], "24": [81.3, 7.51], "48": [80.4, 9.59], "72": [128.5, 7.67], "96": [132.0, 3.86], "120": [52.3, 9.66]}}, {"id": "swtw", "name": "SWTW (21.5°N, 118.5°E)", "lat": 21.5, "lon": 118.5, "txt": {"0": "SWTW-2026121000.edt.txt", "24": "SWTW-2026121100.edt.txt", "48": "SWTW-2026121200.edt.txt", "72": "SWTW-2026121300.edt.txt", "96": "SWTW-2026121400.edt.txt", "120": "SWTW-2026121500.edt.txt"}, "layer": {"0": [23.2, 6.81], "24": [79.5, 11.45], "48": [71.7, 12.83], "72": [120.3, 11.82], "96": [23.1, 4.6], "120": [52.7, 11.52]}}], "zip": "ECMWF_IFS_sounding_2026121000.zip"}, "compare": [{"init": "2026120900", "lead": 24}, {"init": "2026120800", "lead": 48}, {"init": "2026120700", "lead": 72}, {"init": "2026120600", "lead": 96}, {"init": "2026120500", "lead": 120}], "cmp_valid": "2026121000", "localflow": {"init": "2026121000", "version": 3, "sites": ["banqiao", "pengjia", "ishigaki", "setw", "swtw"], "csv": "ECMWF_layer_wind_sfc-925hPa_2026121000.csv", "items": [{"lead": 0, "ec": true, "wind": {"banqiao": [47.2, 3.88], "pengjia": [21.0, 12.61], "ishigaki": [242.5, 3.98], "setw": [152.1, 3.19], "swtw": [23.2, 6.81]}}, {"lead": 24, "ec": true, "wind": {"banqiao": [81.5, 9.3], "pengjia": [54.8, 11.69], "ishigaki": [53.7, 11.29], "setw": [81.3, 7.51], "swtw": [79.5, 11.45]}}, {"lead": 48, "ec": true, "wind": {"banqiao": [88.1, 11.79], "pengjia": [69.8, 13.62], "ishigaki": [65.7, 10.07], "setw": [80.4, 9.59], "swtw": [71.7, 12.83]}}, {"lead": 72, "ec": true, "wind": {"banqiao": [41.3, 0.41], "pengjia": [161.9, 13.72], "ishigaki": [135.0, 10.23], "setw": [128.5, 7.67], "swtw": [120.3, 11.82]}}, {"lead": 96, "ec": true, "wind": {"banqiao": [46.6, 3.16], "pengjia": [8.5, 8.31], "ishigaki": [234.5, 3.55], "setw": [132.0, 3.86], "swtw": [23.1, 4.6]}}, {"lead": 120, "ec": true, "wind": {"banqiao": [64.1, 7.06], "pengjia": [34.8, 12.67], "ishigaki": [38.3, 11.86], "setw": [52.3, 9.66], "swtw": [52.7, 11.52]}}]}}, {"init": "2026120912", "steps": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120], "extra": ["lcc"], "sounding": {"init": "2026120912", "steps": [12, 36, 60, 84, 108], "layer": {"top": 925, "csv": "ECMWF_layer_wind_sfc-925hPa_2026120912.csv"}, "sites": [{"id": "banqiao", "name": "新北氣象站 (46692)", "lat": 24.96, "lon": 121.53, "txt": {"12": "46692-2026121000.edt.txt", "36": "46692-2026121100.edt.txt", "60": "46692-2026121200.edt.txt", "84": "46692-2026121300.edt.txt", "108": "46692-2026121400.edt.txt"}, "layer": {"12": [39.1, 4.83], "36": [82.3, 9.06], "60": [85.6, 11.28], "84": [185.7, 1.07], "108": [359.5, 0.32]}}, {"id": "pengjia", "name": "彭佳嶼氣象站 (46695)", "lat": 25.628, "lon": 122.08, "txt": {"12": "46695-2026121000.edt.txt", "36": "46695-2026121100.edt.txt", "60": "46695-2026121200.edt.txt", "84": "46695-2026121300.edt.txt", "108": "46695-2026121400.edt.txt"}, "layer": {"12": [22.9, 13.63], "36": [51.1, 11.65], "60": [65.7, 13.68], "84": [159.0, 11.95], "108": [15.3, 8.15]}}, {"id": "ishigaki", "name": "石垣島氣象站 (47918)", "lat": 24.337, "lon": 124.164, "txt": {"12": "47918-2026121000.edt.txt", "36": "47918-2026121100.edt.txt", "60": "47918-2026121200.edt.txt", "84": "47918-2026121300.edt.txt", "108": "47918-2026121400.edt.txt"}, "layer": {"12": [242.3, 6.31], "36": [52.0, 11.51], "60": [69.7, 12.46], "84": [133.2, 12.7], "108": [236.1, 2.75]}}, {"id": "setw", "name": "SETW (21.5°N, 123.25°E)", "lat": 21.5, "lon": 123.25, "txt": {"12": "SETW-2026121000.edt.txt", "36": "SETW-2026121100.edt.txt", "60": "SETW-2026121200.edt.txt", "84": "SETW-2026121300.edt.txt", "108": "SETW-2026121400.edt.txt"}, "layer": {"12": [165.9, 4.65], "36": [68.4, 7.56], "60": [87.0, 8.33], "84": [144.8, 8.36], "108": [117.8, 4.0]}}, {"id": "swtw", "name": "SWTW (21.5°N, 118.5°E)", "lat": 21.5, "lon": 118.5, "txt": {"12": "SWTW-2026121000.edt.txt", "36": "SWTW-2026121100.edt.txt", "60": "SWTW-2026121200.edt.txt", "84": "SWTW-2026121300.edt.txt", "108": "SWTW-2026121400.edt.txt"}, "layer": {"12": [30.4, 7.3], "36": [76.3, 12.0], "60": [63.7, 11.41], "84": [108.3, 10.16], "108": [89.2, 2.51]}}], "zip": "ECMWF_IFS_sounding_2026120912.zip"}, "compare": [{"init": "2026120912", "lead": 12}, {"init": "2026120812", "lead": 36}, {"init": "2026120712", "lead": 60}, {"init": "2026120612", "lead": 84}, {"init": "2026120512", "lead": 108}], "cmp_valid": "2026121000", "localflow": {"init": "2026120912", "version": 3, "sites": ["banqiao", "pengjia", "ishigaki", "setw", "swtw"], "csv": "ECMWF_layer_wind_sfc-925hPa_2026120912.csv", "items": [{"lead": 12, "ec": true, "wind": {"banqiao": [39.1, 4.83], "pengjia": [22.9, 13.63], "ishigaki": [242.3, 6.31], "setw": [165.9, 4.65], "swtw": [30.4, 7.3]}}, {"lead": 36, "ec": true, "wind": {"banqiao": [82.3, 9.06], "pengjia": [51.1, 11.65], "ishigaki": [52.0, 11.51], "setw": [68.4, 7.56], "swtw": [76.3, 12.0]}}, {"lead": 60, "ec": true, "wind": {"banqiao": [85.6, 11.28], "pengjia": [65.7, 13.68], "ishigaki": [69.7, 12.46], "setw": [87.0, 8.33], "swtw": [63.7, 11.41]}}, {"lead": 84, "ec": true, "wind": {"banqiao": [185.7, 1.07], "pengjia": [159.0, 11.95], "ishigaki": [133.2, 12.7], "setw": [144.8, 8.36], "swtw": [108.3, 10.16]}}, {"lead": 108, "ec": true, "wind": {"banqiao": [359.5, 0.32], "pengjia": [15.3, 8.15], "ishigaki": [236.1, 2.75], "setw": [117.8, 4.0], "swtw": [89.2, 2.51]}}]}}, {"init": "2026120900", "steps": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120], "extra": ["lcc"], "sounding": {"init": "2026120900", "steps": [0, 24, 48, 72, 96, 120], "layer": {"top": 925, "csv": "ECMWF_layer_wind_sfc-925hPa_2026120900.csv"}, "sites": [{"id": "banqiao", "name": "新北氣象站 (46692)", "lat": 24.96, "lon": 121.53, "txt": {"0": "46692-2026120900.edt.txt", "24": "46692-2026121000.edt.txt", "48": "46692-2026121100.edt.txt", "72": "46692-2026121200.edt.txt", "96": "46692-2026121300.edt.txt", "120": "46692-2026121400.edt.txt"}, "layer": {"0": [69.5, 3.15], "24": [55.3, 4.62], "48": [86.3, 10.81], "72": [72.9, 9.84], "96": [155.4, 0.56], "120": [24.3, 3.05]}}, {"id": "pengjia", "name": "彭佳嶼氣象站 (46695)", "lat": 25.628, "lon": 122.08, "txt": {"0": "46695-2026120900.edt.txt", "24": "46695-2026121000.edt.txt", "48": "46695-2026121100.edt.txt", "72": "46695-2026121200.edt.txt", "96": "46695-2026121300.edt.txt", "120": "46695-2026121400.edt.txt"}, "layer": {"0": [46.5, 9.24], "24": [26.6, 13.96], "48": [59.9, 12.69], "72": [55.9, 15.3], "96": [124.7, 4.22], "120": [13.6, 10.55]}}, {"id": "ishigaki", "name": "石垣島氣象站 (47918)", "lat": 24.337, "lon": 124.164, "txt": {"0": "47918-2026120900.edt.txt", "24": "47918-2026121000.edt.txt", "48": "47918-2026121100.edt.txt", "72": "47918-2026121200.edt.txt", "96": "47918-2026121300.edt.txt", "120": "47918-2026121400.edt.txt"}, "layer": {"0": [180.5, 4.81], "24": [226.1, 8.0], "48": [53.7, 11.34], "72": [94.3, 13.27], "96": [160.4, 5.66], "120": [320.1, 4.58]}}, {"id": "setw", "name": "SETW (21.5°N, 123.25°E)", "lat": 21.5, "lon": 123.25, "txt": {"0": "SETW-2026120900.edt.txt", "24": "SETW-2026121000.edt.txt", "48": "SETW-2026121100.edt.txt", "72": "SETW-2026121200.edt.txt", "96": "SETW-2026121300.edt.txt", "120": "SETW-2026121400.edt.txt"}, "layer": {"0": [140.2, 7.12], "24": [155.9, 4.67], "48": [71.0, 7.85], "72": [103.6, 6.24], "96": [127.6, 6.08], "120": [101.0, 4.51]}}, {"id": "swtw", "name": "SWTW (21.5°N, 118.5°E)", "lat": 21.5, "lon": 118.5, "txt": {"0": "SWTW-2026120900.edt.txt", "24": "SWTW-2026121000.edt.txt", "48": "SWTW-2026121100.edt.txt", "72": "SWTW-2026121200.edt.txt", "96": "SWTW-2026121300.edt.txt", "120": "SWTW-2026121400.edt.txt"}, "layer": {"0": [112.3, 3.91], "24": [73.0, 4.58], "48": [81.1, 11.75], "72": [76.5, 11.8], "96": [89.1, 9.38], "120": [64.7, 7.18]}}], "zip": "ECMWF_IFS_sounding_2026120900.zip"}, "compare": [{"init": "2026120800", "lead": 24}, {"init": "2026120700", "lead": 48}, {"init": "2026120600", "lead": 72}, {"init": "2026120500", "lead": 96}, {"init": "2026120400", "lead": 120}], "cmp_valid": "2026120900", "localflow": {"init": "2026120900", "version": 3, "sites": ["banqiao", "pengjia", "ishigaki", "setw", "swtw"], "csv": "ECMWF_layer_wind_sfc-925hPa_2026120900.csv", "items": [{"lead": 0, "ec": true, "wind": {"banqiao": [69.5, 3.15], "pengjia": [46.5, 9.24], "ishigaki": [180.5, 4.81], "setw": [140.2, 7.12], "swtw": [112.3, 3.91]}}, {"lead": 24, "ec": true, "wind": {"banqiao": [55.3, 4.62], "pengjia": [26.6, 13.96], "ishigaki": [226.1, 8.0], "setw": [155.9, 4.67], "swtw": [73.0, 4.58]}}, {"lead": 48, "ec": true, "wind": {"banqiao": [86.3, 10.81], "pengjia": [59.9, 12.69], "ishigaki": [53.7, 11.34], "setw": [71.0, 7.85], "swtw": [81.1, 11.75]}}, {"lead": 72, "ec": true, "wind": {"banqiao": [72.9, 9.84], "pengjia": [55.9, 15.3], "ishigaki": [94.3, 13.27], "setw": [103.6, 6.24], "swtw": [76.5, 11.8]}}, {"lead": 96, "ec": true, "wind": {"banqiao": [155.4, 0.56], "pengjia": [124.7, 4.22], "ishigaki": [160.4, 5.66], "setw": [127.6, 6.08], "swtw": [89.1, 9.38]}}, {"lead": 120, "ec": true, "wind": {"banqiao": [24.3, 3.05], "pengjia": [13.6, 10.55], "ishigaki": [320.1, 4.58], "setw": [101.0, 4.51], "swtw": [64.7, 7.18]}}]}}, {"init": "2026120812", "steps": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120], "extra": ["lcc"], "sounding": {"init": "2026120812", "steps": [12, 36, 60, 84, 108], "layer": {"top": 925, "csv": "ECMWF_layer_wind_sfc-925hPa_2026120812.csv"}, "sites": [{"id": "banqiao", "name": "新北氣象站 (46692)", "lat": 24.96, "lon": 121.53, "txt": {"12": "46692-2026120900.edt.txt", "36": "46692-2026121000.edt.txt", "60": "46692-2026121100.edt.txt", "84": "46692-2026121200.edt.txt", "108": "46692-2026121300.edt.txt"}, "layer": {"12": [61.8, 4.68], "36": [61.1, 4.76], "60": [83.9, 9.67], "84": [66.7, 9.84], "108": [233.2, 2.66]}}, {"id": "pengjia", "name": "彭佳嶼氣象站 (46695)", "lat": 25.628, "lon": 122.08, "txt": {"12": "46695-2026120900.edt.txt", "36": "46695-2026121000.edt.txt", "60": "46695-2026121100.edt.txt", "84": "46695-2026121200.edt.txt", "108": "46695-2026121300.edt.txt"}, "layer": {"12": [39.7, 10.87], "36": [33.1, 12.85], "60": [62.6, 12.91], "84": [55.5, 16.21], "108": [208.5, 6.06]}}, {"id": "ishigaki", "name": "石垣島氣象站 (47918)", "lat": 24.337, "lon": 124.164, "txt": {"12": "47918-2026120900.edt.txt", "36": "47918-2026121000.edt.txt", "60": "47918-2026121100.edt.txt", "84": "47918-2026121200.edt.txt", "108": "47918-2026121300.edt.txt"}, "layer": {"12": [187.2, 6.19], "36": [33.6, 4.66], "60": [63.4, 11.07], "84": [118.6, 7.42], "108": [173.1, 7.82]}}, {"id": "setw", "name": "SETW (21.5°N, 123.25°E)", "lat": 21.5, "lon": 123.25, "txt": {"12": "SETW-2026120900.edt.txt", "36": "SETW-2026121000.edt.txt", "60": "SETW-2026121100.edt.txt", "84": "SETW-2026121200.edt.txt", "108": "SETW-2026121300.edt.txt"}, "layer": {"12": [148.0, 8.27], "36": [152.8, 3.81], "60": [74.8, 7.67], "84": [89.7, 7.7], "108": [136.0, 7.15]}}, {"id": "swtw", "name": "SWTW (21.5°N, 118.5°E)", "lat": 21.5, "lon": 118.5, "txt": {"12": "SWTW-2026120900.edt.txt", "36": "SWTW-2026121000.edt.txt", "60": "SWTW-2026121100.edt.txt", "84": "SWTW-2026121200.edt.txt", "108": "SWTW-2026121300.edt.txt"}, "layer": {"12": [119.7, 3.8], "36": [106.5, 4.97], "60": [80.2, 12.37], "84": [66.5, 11.77], "108": [109.4, 9.37]}}], "zip": "ECMWF_IFS_sounding_2026120812.zip"}, "compare": [{"init": "2026120812", "lead": 12}, {"init": "2026120712", "lead": 36}, {"init": "2026120612", "lead": 60}, {"init": "2026120512", "lead": 84}, {"init": "2026120412", "lead": 108}], "cmp_valid": "2026120900", "localflow": {"init": "2026120812", "version": 3, "sites": ["banqiao", "pengjia", "ishigaki", "setw", "swtw"], "csv": "ECMWF_layer_wind_sfc-925hPa_2026120812.csv", "items": [{"lead": 12, "ec": true, "wind": {"banqiao": [61.8, 4.68], "pengjia": [39.7, 10.87], "ishigaki": [187.2, 6.19], "setw": [148.0, 8.27], "swtw": [119.7, 3.8]}}, {"lead": 36, "ec": true, "wind": {"banqiao": [61.1, 4.76], "pengjia": [33.1, 12.85], "ishigaki": [33.6, 4.66], "setw": [152.8, 3.81], "swtw": [106.5, 4.97]}}, {"lead": 60, "ec": true, "wind": {"banqiao": [83.9, 9.67], "pengjia": [62.6, 12.91], "ishigaki": [63.4, 11.07], "setw": [74.8, 7.67], "swtw": [80.2, 12.37]}}, {"lead": 84, "ec": true, "wind": {"banqiao": [66.7, 9.84], "pengjia": [55.5, 16.21], "ishigaki": [118.6, 7.42], "setw": [89.7, 7.7], "swtw": [66.5, 11.77]}}, {"lead": 108, "ec": true, "wind": {"banqiao": [233.2, 2.66], "pengjia": [208.5, 6.06], "ishigaki": [173.1, 7.82], "setw": [136.0, 7.15], "swtw": [109.4, 9.37]}}]}}, {"init": "2026120800", "steps": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120], "extra": ["lcc"], "sounding": {"init": "2026120800", "steps": [0, 24, 48, 72, 96, 120], "layer": {"top": 925, "csv": "ECMWF_layer_wind_sfc-925hPa_2026120800.csv"}, "sites": [{"id": "banqiao", "name": "新北氣象站 (46692)", "lat": 24.96, "lon": 121.53, "txt": {"0": "46692-2026120800.edt.txt", "24": "46692-2026120900.edt.txt", "48": "46692-2026121000.edt.txt", "72": "46692-2026121100.edt.txt", "96": "46692-2026121200.edt.txt", "120": "46692-2026121300.edt.txt"}, "layer": {"0": [276.5, 1.27], "24": [74.0, 4.43], "48": [68.2, 4.52], "72": [73.4, 9.32], "96": [83.1, 11.25], "120": [136.8, 0.54]}}, {"id": "pengjia", "name": "彭佳嶼氣象站 (46695)", "lat": 25.628, "lon": 122.08, "txt": {"0": "46695-2026120800.edt.txt", "24": "46695-2026120900.edt.txt", "48": "46695-2026121000.edt.txt", "72": "46695-2026121100.edt.txt", "96": "46695-2026121200.edt.txt", "120": "46695-2026121300.edt.txt"}, "layer": {"0": [215.6, 3.85], "24": [48.9, 10.39], "48": [35.4, 11.98], "72": [51.1, 13.03], "96": [72.5, 14.02], "120": [165.5, 8.62]}}, {"id": "ishigaki", "name": "石垣島氣象站 (47918)", "lat": 24.337, "lon": 124.164, "txt": {"0": "47918-2026120800.edt.txt", "24": "47918-2026120900.edt.txt", "48": "47918-2026121000.edt.txt", "72": "47918-2026121100.edt.txt", "96": "47918-2026121200.edt.txt", "120": "47918-2026121300.edt.txt"}, "layer": {"0": [190.9, 7.58], "24": [191.3, 5.59], "48": [227.4, 6.78], "72": [59.4, 11.61], "96": [80.1, 10.26], "120": [150.9, 7.49]}}, {"id": "setw", "name": "SETW (21.5°N, 123.25°E)", "lat": 21.5, "lon": 123.25, "txt": {"0": "SETW-2026120800.edt.txt", "24": "SETW-2026120900.edt.txt", "48": "SETW-2026121000.edt.txt", "72": "SETW-2026121100.edt.txt", "96": "SETW-2026121200.edt.txt", "120": "SETW-2026121300.edt.txt"}, "layer": {"0": [137.9, 6.46], "24": [145.9, 7.97], "48": [141.7, 3.99], "72": [75.6, 6.83], "96": [80.1, 8.83], "120": [125.3, 7.54]}}, {"id": "swtw", "name": "SWTW (21.5°N, 118.5°E)", "lat": 21.5, "lon": 118.5, "txt": {"0": "SWTW-2026120800.edt.txt", "24": "SWTW-2026120900.edt.txt", "48": "SWTW-2026121000.edt.txt", "72": "SWTW-2026121100.edt.txt", "96": "SWTW-2026121200.edt.txt", "120": "SWTW-2026121300.edt.txt"}, "layer": {"0": [131.2, 4.42], "24": [118.2, 4.2], "48": [107.8, 6.2], "72": [85.5, 11.63], "96": [61.0, 10.0], "120": [103.3, 11.74]}}], "zip": "ECMWF_IFS_sounding_2026120800.zip"}, "compare": [{"init": "2026120700", "lead": 24}, {"init": "2026120600", "lead": 48}, {"init": "2026120500", "lead": 72}, {"init": "2026120400", "lead": 96}, {"init": "2026120300", "lead": 120}], "cmp_valid": "2026120800", "localflow": {"init": "2026120800", "version": 3, "sites": ["banqiao", "pengjia", "ishigaki", "setw", "swtw"], "csv": "ECMWF_layer_wind_sfc-925hPa_2026120800.csv", "items": [{"lead": 0, "ec": true, "wind": {"banqiao": [276.5, 1.27], "pengjia": [215.6, 3.85], "ishigaki": [190.9, 7.58], "setw": [137.9, 6.46], "swtw": [131.2, 4.42]}}, {"lead": 24, "ec": true, "wind": {"banqiao": [74.0, 4.43], "pengjia": [48.9, 10.39], "ishigaki": [191.3, 5.59], "setw": [145.9, 7.97], "swtw": [118.2, 4.2]}}, {"lead": 48, "ec": true, "wind": {"banqiao": [68.2, 4.52], "pengjia": [35.4, 11.98], "ishigaki": [227.4, 6.78], "setw": [141.7, 3.99], "swtw": [107.8, 6.2]}}, {"lead": 72, "ec": true, "wind": {"banqiao": [73.4, 9.32], "pengjia": [51.1, 13.03], "ishigaki": [59.4, 11.61], "setw": [75.6, 6.83], "swtw": [85.5, 11.63]}}, {"lead": 96, "ec": true, "wind": {"banqiao": [83.1, 11.25], "pengjia": [72.5, 14.02], "ishigaki": [80.1, 10.26], "setw": [80.1, 8.83], "swtw": [61.0, 10.0]}}, {"lead": 120, "ec": true, "wind": {"banqiao": [136.8, 0.54], "pengjia": [165.5, 8.62], "ishigaki": [150.9, 7.49], "setw": [125.3, 7.54], "swtw": [103.3, 11.74]}}]}}, {"init": "2026120712", "steps": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120], "extra": ["lcc"], "sounding": {"init": "2026120712", "steps": [12, 36, 60, 84, 108], "layer": {"top": 925, "csv": "ECMWF_layer_wind_sfc-925hPa_2026120712.csv"}, "sites": [{"id": "banqiao", "name": "新北氣象站 (46692)", "lat": 24.96, "lon": 121.53, "txt": {"12": "46692-2026120800.edt.txt", "36": "46692-2026120900.edt.txt", "60": "46692-2026121000.edt.txt", "84": "46692-2026121100.edt.txt", "108": "46692-2026121200.edt.txt"}, "layer": {"12": [13.5, 1.18], "36": [69.2, 3.97], "60": [62.0, 5.2], "84": [68.5, 8.85], "108": [78.2, 8.53]}}, {"id": "pengjia", "name": "彭佳嶼氣象站 (46695)", "lat": 25.628, "lon": 122.08, "txt": {"12": "46695-2026120800.edt.txt", "36": "46695-2026120900.edt.txt", "60": "46695-2026121000.edt.txt", "84": "46695-2026121100.edt.txt", "108": "46695-2026121200.edt.txt"}, "layer": {"12": [192.3, 6.07], "36": [45.5, 10.38], "60": [35.0, 11.49], "84": [48.2, 13.61], "108": [52.8, 14.44]}}, {"id": "ishigaki", "name": "石垣島氣象站 (47918)", "lat": 24.337, "lon": 124.164, "txt": {"12": "47918-2026120800.edt.txt", "36": "47918-2026120900.edt.txt", "60": "47918-2026121000.edt.txt", "84": "47918-2026121100.edt.txt", "108": "47918-2026121200.edt.txt"}, "layer": {"12": [191.8, 8.41], "36": [192.3, 4.82], "60": [224.9, 7.1], "84": [54.7, 10.68], "108": [92.7, 9.38]}}, {"id": "setw", "name": "SETW (21.5°N, 123.25°E)", "lat": 21.5, "lon": 123.25, "txt": {"12": "SETW-2026120800.edt.txt", "36": "SETW-2026120900.edt.txt", "60": "SETW-2026121000.edt.txt", "84": "SETW-2026121100.edt.txt", "108": "SETW-2026121200.edt.txt"}, "layer": {"12": [146.3, 6.66], "36": [142.3, 7.72], "60": [141.4, 4.81], "84": [76.1, 6.15], "108": [64.1, 6.18]}}, {"id": "swtw", "name": "SWTW (21.5°N, 118.5°E)", "lat": 21.5, "lon": 118.5, "txt": {"12": "SWTW-2026120800.edt.txt", "36": "SWTW-2026120900.edt.txt", "60": "SWTW-2026121000.edt.txt", "84": "SWTW-2026121100.edt.txt", "108": "SWTW-2026121200.edt.txt"}, "layer": {"12": [140.2, 5.42], "36": [112.0, 4.44], "60": [100.5, 6.04], "84": [81.2, 10.88], "108": [61.1, 11.55]}}], "zip": "ECMWF_IFS_sounding_2026120712.zip"}, "compare": [{"init": "2026120712", "lead": 12}, {"init": "2026120612", "lead": 36}, {"init": "2026120512", "lead": 60}, {"init": "2026120412", "lead": 84}, {"init": "2026120312", "lead": 108}], "cmp_valid": "2026120800", "localflow": {"init": "2026120712", "version": 3, "sites": ["banqiao", "pengjia", "ishigaki", "setw", "swtw"], "csv": "ECMWF_layer_wind_sfc-925hPa_2026120712.csv", "items": [{"lead": 12, "ec": true, "wind": {"banqiao": [13.5, 1.18], "pengjia": [192.3, 6.07], "ishigaki": [191.8, 8.41], "setw": [146.3, 6.66], "swtw": [140.2, 5.42]}}, {"lead": 36, "ec": true, "wind": {"banqiao": [69.2, 3.97], "pengjia": [45.5, 10.38], "ishigaki": [192.3, 4.82], "setw": [142.3, 7.72], "swtw": [112.0, 4.44]}}, {"lead": 60, "ec": true, "wind": {"banqiao": [62.0, 5.2], "pengjia": [35.0, 11.49], "ishigaki": [224.9, 7.1], "setw": [141.4, 4.81], "swtw": [100.5, 6.04]}}, {"lead": 84, "ec": true, "wind": {"banqiao": [68.5, 8.85], "pengjia": [48.2, 13.61], "ishigaki": [54.7, 10.68], "setw": [76.1, 6.15], "swtw": [81.2, 10.88]}}, {"lead": 108, "ec": true, "wind": {"banqiao": [78.2, 8.53], "pengjia": [52.8, 14.44], "ishigaki": [92.7, 9.38], "setw": [64.1, 6.18], "swtw": [61.1, 11.55]}}]}}, {"init": "2026120700", "steps": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120], "extra": ["lcc"], "sounding": {"init": "2026120700", "steps": [0, 24, 48, 72, 96, 120], "layer": {"top": 925, "csv": "ECMWF_layer_wind_sfc-925hPa_2026120700.csv"}, "sites": [{"id": "banqiao", "name": "新北氣象站 (46692)", "lat": 24.96, "lon": 121.53, "txt": {"0": "46692-2026120700.edt.txt", "24": "46692-2026120800.edt.txt", "48": "46692-2026120900.edt.txt", "72": "46692-2026121000.edt.txt", "96": "46692-2026121100.edt.txt", "120": "46692-2026121200.edt.txt"}, "layer": {"0": [227.3, 0.21], "24": [38.1, 0.93], "48": [64.5, 2.28], "72": [65.7, 5.56], "96": [75.4, 8.17], "120": [71.5, 7.34]}}, {"id": "pengjia", "name": "彭佳嶼氣象站 (46695)", "lat": 25.628, "lon": 122.08, "txt": {"0": "46695-2026120700.edt.txt", "24": "46695-2026120800.edt.txt", "48": "46695-2026120900.edt.txt", "72": "46695-2026121000.edt.txt", "96": "46695-2026121100.edt.txt", "120": "46695-2026121200.edt.txt"}, "layer": {"0": [184.5, 6.53], "24": [222.4, 2.85], "48": [47.0, 9.19], "72": [39.9, 12.38], "96": [48.6, 12.86], "120": [52.6, 14.05]}}, {"id": "ishigaki", "name": "石垣島氣象站 (47918)", "lat": 24.337, "lon": 124.164, "txt": {"0": "47918-2026120700.edt.txt", "24": "47918-2026120800.edt.txt", "48": "47918-2026120900.edt.txt", "72": "47918-2026121000.edt.txt", "96": "47918-2026121100.edt.txt", "120": "47918-2026121200.edt.txt"}, "layer": {"0": [177.4, 8.87], "24": [193.7, 8.66], "48": [190.1, 4.24], "72": [213.8, 6.86], "96": [68.7, 10.24], "120": [80.1, 5.22]}}, {"id": "setw", "name": "SETW (21.5°N, 123.25°E)", "lat": 21.5, "lon": 123.25, "txt": {"0": "SETW-2026120700.edt.txt", "24": "SETW-2026120800.edt.txt", "48": "SETW-2026120900.edt.txt", "72": "SETW-2026121000.edt.txt", "96": "SETW-2026121100.edt.txt", "120": "SETW-2026121200.edt.txt"}, "layer": {"0": [151.2, 7.16], "24": [147.9, 6.21], "48": [133.4, 7.99], "72": [135.4, 5.56], "96": [77.0, 6.62], "120": [66.3, 4.14]}}, {"id": "swtw", "name": "SWTW (21.5°N, 118.5°E)", "lat": 21.5, "lon": 118.5, "txt": {"0": "SWTW-2026120700.edt.txt", "24": "SWTW-2026120800.edt.txt", "48": "SWTW-2026120900.edt.txt", "72": "SWTW-2026121000.edt.txt", "96": "SWTW-2026121100.edt.txt", "120": "SWTW-2026121200.edt.txt"}, "layer": {"0": [124.0, 3.1], "24": [141.0, 4.96], "48": [101.4, 4.87], "72": [103.4, 6.93], "96": [82.6, 11.91], "120": [71.3, 11.89]}}], "zip": "ECMWF_IFS_sounding_2026120700.zip"}, "compare": [{"init": "2026120600", "lead": 24}, {"init": "2026120500", "lead": 48}, {"init": "2026120400", "lead": 72}, {"init": "2026120300", "lead": 96}, {"init": "2026120200", "lead": 120}], "cmp_valid": "2026120700", "localflow": {"init": "2026120700", "version": 3, "sites": ["banqiao", "pengjia", "ishigaki", "setw", "swtw"], "csv": "ECMWF_layer_wind_sfc-925hPa_2026120700.csv", "items": [{"lead": 0, "ec": true, "wind": {"banqiao": [227.3, 0.21], "pengjia": [184.5, 6.53], "ishigaki": [177.4, 8.87], "setw": [151.2, 7.16], "swtw": [124.0, 3.1]}}, {"lead": 24, "ec": true, "wind": {"banqiao": [38.1, 0.93], "pengjia": [222.4, 2.85], "ishigaki": [193.7, 8.66], "setw": [147.9, 6.21], "swtw": [141.0, 4.96]}}, {"lead": 48, "ec": true, "wind": {"banqiao": [64.5, 2.28], "pengjia": [47.0, 9.19], "ishigaki": [190.1, 4.24], "setw": [133.4, 7.99], "swtw": [101.4, 4.87]}}, {"lead": 72, "ec": true, "wind": {"banqiao": [65.7, 5.56], "pengjia": [39.9, 12.38], "ishigaki": [213.8, 6.86], "setw": [135.4, 5.56], "swtw": [103.4, 6.93]}}, {"lead": 96, "ec": true, "wind": {"banqiao": [75.4, 8.17], "pengjia": [48.6, 12.86], "ishigaki": [68.7, 10.24], "setw": [77.0, 6.62], "swtw": [82.6, 11.91]}}, {"lead": 120, "ec": true, "wind": {"banqiao": [71.5, 7.34], "pengjia": [52.6, 14.05], "ishigaki": [80.1, 5.22], "setw": [66.3, 4.14], "swtw": [71.3, 11.89]}}]}}, {"init": "2026120612", "steps": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120], "extra": ["lcc"], "sounding": {"init": "2026120612", "steps": [12, 36, 60, 84, 108], "layer": {"top": 925, "csv": "ECMWF_layer_wind_sfc-925hPa_2026120612.csv"}, "sites": [{"id": "banqiao", "name": "新北氣象站 (46692)", "lat": 24.96, "lon": 121.53, "txt": {"12": "46692-2026120700.edt.txt", "36": "46692-2026120800.edt.txt", "60": "46692-2026120900.edt.txt", "84": "46692-2026121000.edt.txt", "108": "46692-2026121100.edt.txt"}, "layer": {"12": [73.5, 1.99], "36": [164.9, 0.08], "60": [59.3, 3.13], "84": [64.2, 5.91], "108": [65.7, 7.86]}}, {"id": "pengjia", "name": "彭佳嶼氣象站 (46695)", "lat": 25.628, "lon": 122.08, "txt": {"12": "46695-2026120700.edt.txt", "36": "46695-2026120800.edt.txt", "60": "46695-2026120900.edt.txt", "84": "46695-2026121000.edt.txt", "108": "46695-2026121100.edt.txt"}, "layer": {"12": [173.3, 6.55], "36": [198.8, 4.59], "60": [51.1, 10.34], "84": [39.5, 12.63], "108": [45.7, 12.72]}}, {"id": "ishigaki", "name": "石垣島氣象站 (47918)", "lat": 24.337, "lon": 124.164, "txt": {"12": "47918-2026120700.edt.txt", "36": "47918-2026120800.edt.txt", "60": "47918-2026120900.edt.txt", "84": "47918-2026121000.edt.txt", "108": "47918-2026121100.edt.txt"}, "layer": {"12": [177.3, 9.24], "36": [197.1, 7.78], "60": [174.4, 4.04], "84": [215.1, 2.51], "108": [48.8, 10.67]}}, {"id": "setw", "name": "SETW (21.5°N, 123.25°E)", "lat": 21.5, "lon": 123.25, "txt": {"12": "SETW-2026120700.edt.txt", "36": "SETW-2026120800.edt.txt", "60": "SETW-2026120900.edt.txt", "84": "SETW-2026121000.edt.txt", "108": "SETW-2026121100.edt.txt"}, "layer": {"12": [149.9, 8.01], "36": [148.5, 5.73], "60": [131.8, 8.08], "84": [142.1, 5.49], "108": [70.6, 5.27]}}, {"id": "swtw", "name": "SWTW (21.5°N, 118.5°E)", "lat": 21.5, "lon": 118.5, "txt": {"12": "SWTW-2026120700.edt.txt", "36": "SWTW-2026120800.edt.txt", "60": "SWTW-2026120900.edt.txt", "84": "SWTW-2026121000.edt.txt", "108": "SWTW-2026121100.edt.txt"}, "layer": {"12": [137.5, 5.88], "36": [141.3, 4.19], "60": [107.6, 3.39], "84": [109.2, 7.24], "108": [83.3, 10.64]}}], "zip": "ECMWF_IFS_sounding_2026120612.zip"}, "compare": [{"init": "2026120612", "lead": 12}, {"init": "2026120512", "lead": 36}, {"init": "2026120412", "lead": 60}, {"init": "2026120312", "lead": 84}, {"init": "2026120212", "lead": 108}], "cmp_valid": "2026120700", "localflow": {"init": "2026120612", "version": 3, "sites": ["banqiao", "pengjia", "ishigaki", "setw", "swtw"], "csv": "ECMWF_layer_wind_sfc-925hPa_2026120612.csv", "items": [{"lead": 12, "ec": true, "wind": {"banqiao": [73.5, 1.99], "pengjia": [173.3, 6.55], "ishigaki": [177.3, 9.24], "setw": [149.9, 8.01], "swtw": [137.5, 5.88]}}, {"lead": 36, "ec": true, "wind": {"banqiao": [164.9, 0.08], "pengjia": [198.8, 4.59], "ishigaki": [197.1, 7.78], "setw": [148.5, 5.73], "swtw": [141.3, 4.19]}}, {"lead": 60, "ec": true, "wind": {"banqiao": [59.3, 3.13], "pengjia": [51.1, 10.34], "ishigaki": [174.4, 4.04], "setw": [131.8, 8.08], "swtw": [107.6, 3.39]}}, {"lead": 84, "ec": true, "wind": {"banqiao": [64.2, 5.91], "pengjia": [39.5, 12.63], "ishigaki": [215.1, 2.51], "setw": [142.1, 5.49], "swtw": [109.2, 7.24]}}, {"lead": 108, "ec": true, "wind": {"banqiao": [65.7, 7.86], "pengjia": [45.7, 12.72], "ishigaki": [48.8, 10.67], "setw": [70.6, 5.27], "swtw": [83.3, 10.64]}}]}}, {"init": "2026120600", "steps": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120], "extra": ["lcc"], "sounding": {"init": "2026120600", "steps": [0, 24, 48, 72, 96, 120], "layer": {"top": 925, "csv": "ECMWF_layer_wind_sfc-925hPa_2026120600.csv"}, "sites": [{"id": "banqiao", "name": "新北氣象站 (46692)", "lat": 24.96, "lon": 121.53, "txt": {"0": "46692-2026120600.edt.txt", "24": "46692-2026120700.edt.txt", "48": "46692-2026120800.edt.txt", "72": "46692-2026120900.edt.txt", "96": "46692-2026121000.edt.txt", "120": "46692-2026121100.edt.txt"}, "layer": {"0": [81.7, 1.33], "24": [80.6, 0.66], "48": [66.0, 1.03], "72": [249.0, 1.03], "96": [66.6, 6.13], "120": [69.1, 7.97]}}, {"id": "pengjia", "name": "彭佳嶼氣象站 (46695)", "lat": 25.628, "lon": 122.08, "txt": {"0": "46695-2026120600.edt.txt", "24": "46695-2026120700.edt.txt", "48": "46695-2026120800.edt.txt", "72": "46695-2026120900.edt.txt", "96": "46695-2026121000.edt.txt", "120": "46695-2026121100.edt.txt"}, "layer": {"0": [181.5, 8.93], "24": [186.1, 6.76], "48": [180.1, 2.81], "72": [48.2, 7.2], "96": [42.6, 13.03], "120": [47.5, 12.74]}}, {"id": "ishigaki", "name": "石垣島氣象站 (47918)", "lat": 24.337, "lon": 124.164, "txt": {"0": "47918-2026120600.edt.txt", "24": "47918-2026120700.edt.txt", "48": "47918-2026120800.edt.txt", "72": "47918-2026120900.edt.txt", "96": "47918-2026121000.edt.txt", "120": "47918-2026121100.edt.txt"}, "layer": {"0": [171.4, 9.75], "24": [176.2, 8.72], "48": [193.9, 6.05], "72": [182.6, 4.79], "96": [165.5, 3.94], "120": [55.6, 8.68]}}, {"id": "setw", "name": "SETW (21.5°N, 123.25°E)", "lat": 21.5, "lon": 123.25, "txt": {"0": "SETW-2026120600.edt.txt", "24": "SETW-2026120700.edt.txt", "48": "SETW-2026120800.edt.txt", "72": "SETW-2026120900.edt.txt", "96": "SETW-2026121000.edt.txt", "120": "SETW-2026121100.edt.txt"}, "layer": {"0": [143.4, 9.24], "24": [150.1, 8.79], "48": [146.6, 6.33], "72": [132.6, 6.63], "96": [117.4, 6.16], "120": [76.6, 5.96]}}, {"id": "swtw", "name": "SWTW (21.5°N, 118.5°E)", "lat": 21.5, "lon": 118.5, "txt": {"0": "SWTW-2026120600.edt.txt", "24": "SWTW-2026120700.edt.txt", "48": "SWTW-2026120800.edt.txt", "72": "SWTW-2026120900.edt.txt", "96": "SWTW-2026121000.edt.txt", "120": "SWTW-2026121100.edt.txt"}, "layer": {"0": [167.2, 4.48], "24": [132.1, 6.1], "48": [146.1, 6.09], "72": [97.6, 3.61], "96": [106.2, 6.78], "120": [84.9, 12.11]}}], "zip": "ECMWF_IFS_sounding_2026120600.zip"}, "compare": [{"init": "2026120500", "lead": 24}, {"init": "2026120400", "lead": 48}, {"init": "2026120300", "lead": 72}, {"init": "2026120200", "lead": 96}, {"init": "2026120100", "lead": 120}], "cmp_valid": "2026120600", "localflow": {"init": "2026120600", "version": 3, "sites": ["banqiao", "pengjia", "ishigaki", "setw", "swtw"], "csv": "ECMWF_layer_wind_sfc-925hPa_2026120600.csv", "items": [{"lead": 0, "ec": true, "wind": {"banqiao": [81.7, 1.33], "pengjia": [181.5, 8.93], "ishigaki": [171.4, 9.75], "setw": [143.4, 9.24], "swtw": [167.2, 4.48]}}, {"lead": 24, "ec": true, "wind": {"banqiao": [80.6, 0.66], "pengjia": [186.1, 6.76], "ishigaki": [176.2, 8.72], "setw": [150.1, 8.79], "swtw": [132.1, 6.1]}}, {"lead": 48, "ec": true, "wind": {"banqiao": [66.0, 1.03], "pengjia": [180.1, 2.81], "ishigaki": [193.9, 6.05], "setw": [146.6, 6.33], "swtw": [146.1, 6.09]}}, {"lead": 72, "ec": true, "wind": {"banqiao": [249.0, 1.03], "pengjia": [48.2, 7.2], "ishigaki": [182.6, 4.79], "setw": [132.6, 6.63], "swtw": [97.6, 3.61]}}, {"lead": 96, "ec": true, "wind": {"banqiao": [66.6, 6.13], "pengjia": [42.6, 13.03], "ishigaki": [165.5, 3.94], "setw": [117.4, 6.16], "swtw": [106.2, 6.78]}}, {"lead": 120, "ec": true, "wind": {"banqiao": [69.1, 7.97], "pengjia": [47.5, 12.74], "ishigaki": [55.6, 8.68], "setw": [76.6, 5.96], "swtw": [84.9, 12.11]}}]}}, {"init": "2026120512", "steps": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120], "extra": ["lcc"], "sounding": {"init": "2026120512", "steps": [12, 36, 60, 84, 108], "layer": {"top": 925, "csv": "ECMWF_layer_wind_sfc-925hPa_2026120512.csv"}, "sites": [{"id": "banqiao", "name": "新北氣象站 (46692)", "lat": 24.96, "lon": 121.53, "txt": {"12": "46692-2026120600.edt.txt", "36": "46692-2026120700.edt.txt", "60": "46692-2026120800.edt.txt", "84": "46692-2026120900.edt.txt", "108": "46692-2026121000.edt.txt"}, "layer": {"12": [84.2, 2.9], "36": [73.8, 1.34], "60": [25.1, 0.68], "84": [239.0, 0.63], "108": [74.4, 6.29]}}, {"id": "pengjia", "name": "彭佳嶼氣象站 (46695)", "lat": 25.628, "lon": 122.08, "txt": {"12": "46695-2026120600.edt.txt", "36": "46695-2026120700.edt.txt", "60": "46695-2026120800.edt.txt", "84": "46695-2026120900.edt.txt", "108": "46695-2026121000.edt.txt"}, "layer": {"12": [180.5, 7.51], "36": [183.5, 7.12], "60": [188.0, 6.11], "84": [212.2, 1.82], "108": [43.3, 11.89]}}, {"id": "ishigaki", "name": "石垣島氣象站 (47918)", "lat": 24.337, "lon": 124.164, "txt": {"12": "47918-2026120600.edt.txt", "36": "47918-2026120700.edt.txt", "60": "47918-2026120800.edt.txt", "84": "47918-2026120900.edt.txt", "108": "47918-2026121000.edt.txt"}, "layer": {"12": [176.8, 9.61], "36": [177.7, 8.8], "60": [185.5, 7.02], "84": [183.3, 4.31], "108": [130.0, 4.37]}}, {"id": "setw", "name": "SETW (21.5°N, 123.25°E)", "lat": 21.5, "lon": 123.25, "txt": {"12": "SETW-2026120600.edt.txt", "36": "SETW-2026120700.edt.txt", "60": "SETW-2026120800.edt.txt", "84": "SETW-2026120900.edt.txt", "108": "SETW-2026121000.edt.txt"}, "layer": {"12": [145.9, 9.57], "36": [141.6, 7.77], "60": [144.9, 5.74], "84": [141.0, 7.87], "108": [125.4, 6.04]}}, {"id": "swtw", "name": "SWTW (21.5°N, 118.5°E)", "lat": 21.5, "lon": 118.5, "txt": {"12": "SWTW-2026120600.edt.txt", "36": "SWTW-2026120700.edt.txt", "60": "SWTW-2026120800.edt.txt", "84": "SWTW-2026120900.edt.txt", "108": "SWTW-2026121000.edt.txt"}, "layer": {"12": [158.4, 5.57], "36": [132.9, 5.59], "60": [126.7, 5.66], "84": [127.8, 4.38], "108": [89.5, 6.65]}}], "zip": "ECMWF_IFS_sounding_2026120512.zip"}, "compare": [{"init": "2026120512", "lead": 12}, {"init": "2026120412", "lead": 36}, {"init": "2026120312", "lead": 60}, {"init": "2026120212", "lead": 84}, {"init": "2026120112", "lead": 108}], "cmp_valid": "2026120600", "localflow": {"init": "2026120512", "version": 3, "sites": ["banqiao", "pengjia", "ishigaki", "setw", "swtw"], "csv": "ECMWF_layer_wind_sfc-925hPa_2026120512.csv", "items": [{"lead": 12, "ec": true, "wind": {"banqiao": [84.2, 2.9], "pengjia": [180.5, 7.51], "ishigaki": [176.8, 9.61], "setw": [145.9, 9.57], "swtw": [158.4, 5.57]}}, {"lead": 36, "ec": true, "wind": {"banqiao": [73.8, 1.34], "pengjia": [183.5, 7.12], "ishigaki": [177.7, 8.8], "setw": [141.6, 7.77], "swtw": [132.9, 5.59]}}, {"lead": 60, "ec": true, "wind": {"banqiao": [25.1, 0.68], "pengjia": [188.0, 6.11], "ishigaki": [185.5, 7.02], "setw": [144.9, 5.74], "swtw": [126.7, 5.66]}}, {"lead": 84, "ec": true, "wind": {"banqiao": [239.0, 0.63], "pengjia": [212.2, 1.82], "ishigaki": [183.3, 4.31], "setw": [141.0, 7.87], "swtw": [127.8, 4.38]}}, {"lead": 108, "ec": true, "wind": {"banqiao": [74.4, 6.29], "pengjia": [43.3, 11.89], "ishigaki": [130.0, 4.37], "setw": [125.4, 6.04], "swtw": [89.5, 6.65]}}]}}]} || { runs: [] };
+  var RUNS = M.runs || [];
+  var WK = ["日", "一", "二", "三", "四", "五", "六"];
+  var PRODUCTS = { mslp: "海平面氣壓 + 10 m 風", "850": "850 hPa 高度 + 風" };
+  var EXTRA = { lcc: "海平面氣壓 + 10 m 風 + 低雲" };  // 只有風羽版、不做逐 run 比較
+  function hasExtra(p) { return !!(R && R.extra && R.extra.indexOf(p) >= 0); }
+  var $ = function (id) { return document.getElementById(id); };
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function f3(h) { return ("00" + h).slice(-3); }
+
+  var R = null, steps = [], initMs = 0, sndValid = null;
+  function tpeParts(h) {
+    var t = new Date(initMs + (h + 8) * 3600e3); // UTC+8
+    return { m: t.getUTCMonth() + 1, d: t.getUTCDate(), w: WK[t.getUTCDay()], h: t.getUTCHours() };
+  }
+  function utcLabel(h) {
+    var t = new Date(initMs + h * 3600e3);
+    return pad(t.getUTCMonth() + 1) + "/" + pad(t.getUTCDate()) + " " + pad(t.getUTCHours()) + "Z";
+  }
+  function runMs(r) {
+    return Date.UTC(+r.init.slice(0, 4), +r.init.slice(4, 6) - 1, +r.init.slice(6, 8), +r.init.slice(8, 10));
+  }
+  function base() { return "runs/" + R.init + "/img/"; }
+
+  var wind = "barb", view = "mslp";
+  try { wind = localStorage.getItem("fc-wind") === "stream" ? "stream" : "barb"; } catch (e) {}
+  try { view = localStorage.getItem("fc-view") || "mslp"; } catch (e) {}
+  if (view !== "mslp" && view !== "850" && view !== "both" && view !== "lcc") view = "mslp";
+  function src(p, h, w) {
+    if (EXTRA[p]) return base() + p + "/f" + f3(h) + ".webp";
+    return base() + p + ((w || wind) === "stream" ? "_s" : "") + "/f" + f3(h) + ".webp";
+  }
+
+  var slider = $("slider"), sheets = $("sheets");
+  var idx = 0, timer = null, imgs = [], cache = [], loadToken = 0;
+
+  // ---- 初始時間選單 ----
+  RUNS.forEach(function (r, i) {
+    var t = new Date(runMs(r)), o = document.createElement("option");
+    o.value = r.init;
+    o.textContent = t.getUTCFullYear() + "-" + pad(t.getUTCMonth() + 1) + "-" + pad(t.getUTCDate()) + " " +
+      pad(t.getUTCHours()) + "Z" + (i === 0 ? "（最新）" : "") + (r.lite ? "（僅比較與探空）" : "");
+    $("run").appendChild(o);
+  });
+
+  function preload() {
+    var token = ++loadToken, list = [], loaded = 0;
+    cache = [];
+    [wind, wind === "barb" ? "stream" : "barb"].forEach(function (w) {
+      Object.keys(PRODUCTS).forEach(function (p) { steps.forEach(function (h) { list.push(src(p, h, w)); }); });
+    });
+    Object.keys(EXTRA).forEach(function (p) {
+      if (hasExtra(p)) steps.forEach(function (h) { list.push(src(p, h)); });
+    });
+    var S = R.sounding;
+    if (S) S.sites.forEach(function (s) { S.steps.forEach(function (h) { list.push(base() + "sounding/" + s.id + "_f" + f3(h) + ".webp"); }); });
+    list.forEach(function (u) {
+      var im = new Image();
+      im.onload = im.onerror = function () {
+        if (token !== loadToken) return;
+        loaded++;
+        $("loading").textContent = loaded < list.length ? "載入圖片中… " + loaded + " / " + list.length : "已載入 " + list.length + " 張";
+      };
+      im.src = u; cache.push(im);
+    });
+  }
+
+  function buildTicks() {
+    $("ticks").innerHTML = "";
+    steps.forEach(function (h, i) {
+      if (h % 24 !== 0) return;
+      var t = tpeParts(h), b = document.createElement("button");
+      b.type = "button"; b.className = "tick";
+      b.style.left = (steps.length > 1 ? i / (steps.length - 1) * 100 : 0) + "%";
+      b.innerHTML = "<b>+" + h + "h</b><span>" + t.m + "/" + t.d + " " + pad(t.h) + "時</span>";
+      b.addEventListener("click", function () { stop(); go(i); });
+      $("ticks").appendChild(b);
+    });
+  }
+
+  function buildSheets() {
+    sheets.innerHTML = ""; imgs = [];
+    // 舊的報沒有低雲圖：隱藏按鈕，畫面退回海平面氣壓
+    Object.keys(EXTRA).forEach(function (p) { $("v-" + p).hidden = !hasExtra(p); });
+    var shown = EXTRA[view] && !hasExtra(view) ? "mslp" : view;
+    $("wind-seg").hidden = !!EXTRA[shown];  // 低雲圖只有風羽版，不顯示風羽/流線切換
+    var list = shown === "both" ? ["mslp", "850"] : [shown];
+    sheets.className = "sheets" + (list.length === 2 ? " two" : "");
+    list.forEach(function (p) {
+      var div = document.createElement("div"), im = document.createElement("img");
+      div.className = "sheet"; im.alt = (PRODUCTS[p] || EXTRA[p]) + " 預報圖"; im.dataset.p = p;
+      div.appendChild(im); sheets.appendChild(div); imgs.push(im);
+    });
+    document.querySelectorAll("[data-view]").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.view === shown));
+    });
+    document.querySelectorAll("[data-wind]").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.wind === wind));
+    });
+  }
+  function render() {
+    var h = steps[idx]; if (h === undefined) return;
+    imgs.forEach(function (im) { im.src = src(im.dataset.p, h); });
+    var t = tpeParts(h);
+    $("lead").textContent = "+" + h + " h";
+    $("tpe").textContent = "台北 " + t.m + "/" + t.d + "（" + t.w + "）" + pad(t.h) + ":00";
+    $("utc").textContent = "UTC " + utcLabel(h);
+    slider.value = idx;
+  }
+  function go(i) { if (!steps.length) return; idx = (i + steps.length) % steps.length; render(); }
+  function setView(v) { view = v; try { localStorage.setItem("fc-view", v); } catch (e) {} buildSheets(); render(); }
+  function setWind(w) { wind = w; try { localStorage.setItem("fc-wind", w); } catch (e) {} buildSheets(); render(); buildCompare(); showLocalFlow(); }
+
+  // ---- 探空 ----
+  var sSite = $("snd-site"), sTime = $("snd-time");
+  function buildSounding() {
+    var S = R.sounding;
+    $("sounding").hidden = !(S && S.sites && S.sites.length);
+    if ($("sounding").hidden) return;
+    var keepSite = sSite.value, keepH = sTime.value;
+    try { if (!keepSite) keepSite = localStorage.getItem("snd-site"); } catch (e) {}
+    sSite.innerHTML = ""; sTime.innerHTML = "";
+    S.sites.forEach(function (s) {
+      var o = document.createElement("option"); o.value = s.id; o.textContent = s.name; sSite.appendChild(o);
+    });
+    S.steps.forEach(function (h) {
+      var t = tpeParts(h), o = document.createElement("option");
+      o.value = h;
+      o.textContent = t.m + "/" + t.d + "（" + t.w + "）" + pad(t.h) + " 時" + (h === 0 ? " · 初始場" : " · +" + h + " h");
+      sTime.appendChild(o);
+    });
+    if (keepSite && S.sites.some(function (s) { return s.id === keepSite; })) sSite.value = keepSite;
+    // 換報時保留同一個有效時間 (00Z 報與 12Z 報的探空時間都對齊台北 08 時)
+    var same = S.steps.filter(function (h) { return initMs + h * 3600e3 === sndValid; });
+    if (same.length) sTime.value = same[0];
+    else if (keepH !== "" && S.steps.indexOf(+keepH) >= 0) sTime.value = keepH;
+    showSnd();
+  }
+  function showSnd() {
+    var S = R.sounding; if (!S) return;
+    var h = +sTime.value, s = S.sites.filter(function (x) { return x.id === sSite.value; })[0];
+    $("snd-img").src = base() + "sounding/" + s.id + "_f" + f3(h) + ".webp";
+    $("snd-img").alt = s.name + " 預報探空圖 +" + h + " h";
+    sndValid = initMs + h * 3600e3;
+    $("snd-info").textContent = s.lat.toFixed(2) + "°N, " + s.lon.toFixed(2) + "°E · UTC " + utcLabel(h);
+    try { localStorage.setItem("snd-site", s.id); } catch (e) {}
+    updateDl();
+  }
+
+  function pad3(n) { return ("00" + n).slice(-3); }
+  sSite.addEventListener("change", showSnd);
+  sTime.addEventListener("change", showSnd);
+
+  // ---- 探空文字檔下載 ----
+  // 在 Claude 上用 downloads 能力 (會先請檢視者確認)；本機/一般網站則用一般下載連結
+  var dlApi; // undefined = 尚未確認, null = 不可用
+  function getDl() {
+    if (dlApi !== undefined) return Promise.resolve(dlApi);
+    if (!window.claude || typeof window.claude.use !== "function") { dlApi = null; return Promise.resolve(null); }
+    return window.claude.use("downloads").then(function (d) { dlApi = d || null; return dlApi; },
+                                                function () { dlApi = null; return null; });
+  }
+  function curTxt() {
+    var S = R && R.sounding; if (!S) return null;
+    var s = S.sites.filter(function (x) { return x.id === sSite.value; })[0];
+    return s && s.txt ? s.txt[String(+sTime.value)] : null;
+  }
+  function updateDl() {
+    var S = R && R.sounding, name = curTxt();
+    $("snd-dl").hidden = !(S && name);
+    $("dl-all").hidden = !(S && S.zip);
+    $("dl-name").textContent = name || "";
+    $("dl-msg").textContent = "";
+  }
+  function saveFile(path, filename, btn, binary) {
+    var msg = $("dl-msg");
+    btn.disabled = true; msg.textContent = "準備檔案…";
+    getDl().then(function (dl) {
+      if (!dl) { // 一般下載連結
+        var a = document.createElement("a");
+        a.href = path; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+        msg.textContent = ""; return;
+      }
+      return fetch(path).then(function (r) {
+        if (!r.ok) throw { code: "fetch" };
+        return binary ? r.blob() : r.text();
+      }).then(function (data) {
+        return dl.save({ filename: filename, data: data });
+      }).then(function () { msg.textContent = "已下載 " + filename; });
+    }).catch(function (e) {
+      var c = e && e.code;
+      msg.textContent = c === "declined" ? "已取消下載" :
+        c === "rate_limited" ? "已有下載視窗開著，請稍後再試" :
+        c === "fetch" ? "找不到檔案，請重新整理後再試" : "這個檢視畫面無法下載檔案";
+    }).then(function () { btn.disabled = false; });
+  }
+  $("dl-one").addEventListener("click", function () {
+    var name = curTxt(); if (!name) return;
+    saveFile(base().replace(/img\/$/, "") + "txt/" + name, name, $("dl-one"), false);
+  });
+  $("dl-all").addEventListener("click", function () {
+    var S = R && R.sounding; if (!S || !S.zip) return;
+    var btn = $("dl-all"), msg = $("dl-msg"), dir = base().replace(/img\/$/, "") + "txt/";
+    getDl().then(function (dl) {
+      // 本機 / 一般網站：直接下載預先打包好的 zip
+      if (!dl || typeof JSZip === "undefined") return saveFile(dir + S.zip, S.zip, btn, true);
+      // Claude 上：在瀏覽器端把本報所有文字檔打包成 zip 再存檔
+      btn.disabled = true; msg.textContent = "打包中…";
+      var names = [];
+      S.sites.forEach(function (s) { Object.keys(s.txt || {}).forEach(function (h) { names.push(s.txt[h]); }); });
+      var zip = new JSZip();
+      return Promise.all(names.map(function (n) {
+        return fetch(dir + n).then(function (r) { if (!r.ok) throw { code: "fetch" }; return r.text(); })
+          .then(function (t) { zip.file(n, t); });
+      })).then(function () {
+        return zip.generateAsync({ type: "blob", compression: "DEFLATE" });
+      }).then(function (blob) {
+        return dl.save({ filename: S.zip, data: blob });
+      }).then(function () { msg.textContent = "已下載 " + S.zip; }, function (e) {
+        var c = e && e.code;
+        msg.textContent = c === "declined" ? "已取消下載" :
+          c === "rate_limited" ? "已有下載視窗開著，請稍後再試" :
+          c === "fetch" ? "找不到檔案，請重新整理後再試" : "這個檢視畫面無法下載檔案";
+      }).then(function () { btn.disabled = false; });
+    });
+  });
+
+  // ---- 逐 run 比較 ----
+  var cmpProd = "mslp";
+  try { cmpProd = localStorage.getItem("cmp-prod") === "850" ? "850" : "mslp"; } catch (e) {}
+  function cmpKey() { return cmpProd + (wind === "stream" ? "_s" : ""); }
+  function cmpItems() {
+    var C = (R && R.compare) || [];
+    var V = R.cmp_valid || R.init, items = [];
+    // 分析場：有效時間那一報 (00Z) 的初始場；12Z 報要等下一報 00Z 出來才有
+    if (RUNS.some(function (x) { return x.init === V; }))
+      items.push({ ana: true, init: V, lead: 0, src: "runs/" + V + "/img/" + cmpKey() + "/f000.webp" });
+    C.forEach(function (c) {
+      items.push({ init: c.init, lead: c.lead,
+        src: "runs/" + R.init + "/cmp/" + cmpKey() + "/" + c.init + "_f" + f3(c.lead) + ".webp" });
+    });
+    return items;
+  }
+  function runLabel(init) {
+    return init.slice(4, 6) + "/" + init.slice(6, 8) + " " + init.slice(8, 10) + "Z";
+  }
+  function buildCompare() {
+    var C = R && R.compare;
+    $("compare").hidden = !(C && C.length);
+    if ($("compare").hidden) return;
+    document.querySelectorAll("[data-cmp]").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.cmp === cmpProd));
+    });
+    var vh = (runMs({ init: R.cmp_valid || R.init }) - initMs) / 3600e3, t = tpeParts(vh);
+    $("cmp-valid").textContent = "有效時間 台北 " + t.m + "/" + t.d + "（" + t.w + "）" + pad(t.h) + ":00";
+    $("cmp-utc").textContent = "UTC " + utcLabel(vh);
+    var grid = $("cgrid"); grid.innerHTML = "";
+    cmpItems().forEach(function (it) {
+      var fig = document.createElement("figure"), cap = document.createElement("figcaption"),
+          tag = document.createElement("span"), lbl = document.createElement("span"),
+          btn = document.createElement("button"), img = document.createElement("img");
+      fig.className = "ccard" + (it.ana ? " ana" : "");
+      tag.className = "lead-tag"; tag.textContent = it.ana ? "分析場" : "前 " + it.lead + " h";
+      lbl.className = "run-lbl"; lbl.textContent = runLabel(it.init) + " 起報 +" + it.lead + "h";
+      cap.appendChild(tag); cap.appendChild(lbl);
+      btn.type = "button"; btn.setAttribute("aria-label", "放大 " + tag.textContent + " " + lbl.textContent);
+      img.src = it.src; img.alt = (cmpProd === "850" ? "850 hPa" : "海平面氣壓") + " " + lbl.textContent;
+      img.loading = "lazy";
+      btn.appendChild(img);
+      btn.addEventListener("click", function () {
+        $("lb-img").src = it.src; $("lb-img").alt = img.alt; $("lightbox").hidden = false; $("lb-close").focus();
+      });
+      fig.appendChild(cap); fig.appendChild(btn); grid.appendChild(fig);
+    });
+  }
+  document.querySelectorAll("[data-cmp]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      cmpProd = b.dataset.cmp; try { localStorage.setItem("cmp-prod", cmpProd); } catch (e) {}
+      buildCompare();
+    });
+  });
+  function closeLb() { $("lightbox").hidden = true; $("lb-img").removeAttribute("src"); }
+  $("lightbox").addEventListener("click", closeLb);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("lightbox").hidden) closeLb(); });
+
+  // ---- 過去預報封存 (GitHub Releases 的完整 zip；清單由發佈流程寫入 archive.json) ----
+  var DRIVE_URL = "https://drive.google.com/drive/folders/1zADyBrpJ__3nDfKjpoBiCAsoth18iKeN";
+  if (/^https:\/\//.test(DRIVE_URL)) { $("arc-drive-a").href = DRIVE_URL; $("arc-drive").hidden = false; }
+  fetch("archive.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : []; }).then(function (list) {
+    var byDay = {}, onSite = {};
+    RUNS.forEach(function (r) { onSite[r.init] = 1; });
+    (list || []).forEach(function (a) {
+      var m = /_(\d{10})_full\.zip$/.exec(a.name); if (!m) return;
+      var d = m[1].slice(0, 8); (byDay[d] = byDay[d] || {})[m[1].slice(8)] = a;
+    });
+    var days = Object.keys(byDay).sort().reverse(), body = $("arc-body");
+    if (!days.length) return;
+    days.forEach(function (d) {
+      var tr = document.createElement("tr"), td = document.createElement("td");
+      td.textContent = d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6, 8); tr.appendChild(td);
+      ["00", "12"].forEach(function (hh) {
+        var c = document.createElement("td"), a = byDay[d][hh];
+        if (a) {
+          var l = document.createElement("a"); l.href = a.url; l.textContent = "下載 zip（" + Math.round(a.size / 1e6) + " MB）";
+          c.appendChild(l);
+          if (onSite[d + hh]) { var t = document.createElement("span"); t.className = "on"; t.textContent = "網站上可看"; c.appendChild(t); }
+        } else c.textContent = "—";
+        tr.appendChild(c);
+      });
+      body.appendChild(tr);
+    });
+    $("archive").hidden = false;
+  }).catch(function () {});
+
+  // ---- EC 與 AI 局地環流比較 (含地面–925 hPa 整層平均風表格) ----
+  var lfSel = $("lf-time");
+  function lfOn() { var L = R && R.localflow; return !!(L && L.version >= 2 && L.items && L.items.length); }
+  // 第 3 版起有風羽 / 流線兩種圖 (流線檔名加 _s)，跟上方動畫的「風羽 / 流線」同步
+  function lfSfx() { return R.localflow.version >= 3 && wind === "stream" ? "_s" : ""; }
+  function siteName(id) {
+    var S = R.sounding, s = S && S.sites.filter(function (x) { return x.id === id; })[0];
+    return s ? s.name : id;
+  }
+  function openLb(src, alt) { $("lb-img").src = src; $("lb-img").alt = alt; $("lightbox").hidden = false; $("lb-close").focus(); }
+  function buildLocalFlow() {
+    $("localflow").hidden = !lfOn();
+    if (!lfOn()) return;
+    var L = R.localflow, keep = lfSel.value;
+    lfSel.innerHTML = "";
+    L.items.forEach(function (it) {
+      var t = tpeParts(it.lead), o = document.createElement("option");
+      o.value = it.lead;
+      o.textContent = t.m + "/" + t.d + "（" + t.w + "）" + pad(t.h) + " 時" + (it.lead === 0 ? " · 初始場" : " · +" + it.lead + " h");
+      lfSel.appendChild(o);
+    });
+    // 預設跟探空區同一個有效時間
+    var same = L.items.filter(function (it) { return initMs + it.lead * 3600e3 === sndValid; });
+    if (same.length) lfSel.value = same[0].lead;
+    else if (keep !== "" && L.items.some(function (it) { return String(it.lead) === keep; })) lfSel.value = keep;
+    showLocalFlow();
+  }
+  function showLocalFlow() {
+    if (!lfOn()) return;
+    var L = R.localflow, h = +lfSel.value, it = L.items.filter(function (x) { return x.lead === h; })[0];
+    var t = tpeParts(h), dir = base() + "localflow/";
+    $("lf-info").textContent = "UTC " + utcLabel(h);
+    $("lw-time").textContent = "台北 " + t.m + "/" + t.d + " " + pad(t.h) + ":00 · UTC " + utcLabel(h);
+    // 平均風表格
+    var body = $("lw-body"); body.innerHTML = "";
+    L.sites.forEach(function (id) {
+      var v = it.wind[id], tr = document.createElement("tr");
+      var arrow = v ? '<svg class="arw" viewBox="0 0 16 16" aria-hidden="true" style="transform:rotate(' + (v[0] + 180) +
+        'deg)"><path d="M8 1l4.5 6H9.5v8h-3V7H3.5z"/></svg>' : "";
+      tr.innerHTML = "<td></td><td>" + (v ? arrow + pad3(Math.round(v[0])) : "—") + "</td><td>" + (v ? v[1].toFixed(1) : "—") +
+        '</td><td class="kt">' + (v ? (v[1] / 0.514444).toFixed(1) : "—") + "</td>";
+      tr.firstChild.textContent = siteName(id);
+      if (v) tr.addEventListener("click", function () { openLb(dir + "ai_" + id + lfSfx() + "_f" + f3(h) + ".webp", siteName(id) + " 上游風 AI 局地環流"); });
+      body.appendChild(tr);
+    });
+    var a = $("lw-csv");
+    a.href = "runs/" + R.init + "/txt/" + L.csv; a.setAttribute("download", L.csv);
+    // 環流圖：EC + 5 個上游點
+    var cards = [];
+    if (it.ec) cards.push({ ana: true, tag: "EC 10 m 風", lbl: "ECMWF IFS", src: dir + "ec" + lfSfx() + "_f" + f3(h) + ".webp" });
+    L.sites.forEach(function (id) {
+      var v = it.wind[id]; if (!v) return;
+      cards.push({ tag: siteName(id), lbl: pad3(Math.round(v[0])) + "° " + v[1].toFixed(1) + " m/s", src: dir + "ai_" + id + lfSfx() + "_f" + f3(h) + ".webp" });
+    });
+    var grid = $("lf-grid"); grid.innerHTML = "";
+    cards.forEach(function (c) {
+      var fig = document.createElement("figure"), cap = document.createElement("figcaption"),
+          tag = document.createElement("span"), lbl = document.createElement("span"),
+          btn = document.createElement("button"), img = document.createElement("img");
+      fig.className = "ccard lfc" + (c.ana ? " ana" : "");
+      tag.className = "lead-tag"; tag.textContent = c.ana ? c.tag : "上游 " + c.tag;
+      lbl.className = "run-lbl"; lbl.textContent = c.lbl;
+      cap.appendChild(tag); cap.appendChild(lbl);
+      img.src = c.src; img.alt = tag.textContent + " 局地環流"; img.loading = "lazy";
+      btn.type = "button"; btn.setAttribute("aria-label", "放大 " + img.alt);
+      btn.appendChild(img);
+      btn.addEventListener("click", function () { openLb(c.src, img.alt); });
+      fig.appendChild(cap); fig.appendChild(btn); grid.appendChild(fig);
+    });
+  }
+  lfSel.addEventListener("change", showLocalFlow);
+
+  // ---- 切換初始時間 ----
+  function setRun(init) {
+    var r = RUNS.filter(function (x) { return x.init === init; })[0] || RUNS[0];
+    if (!r) return;
+    var keepH = R ? steps[idx] : 0;
+    R = r; steps = r.steps; initMs = runMs(r);
+    $("run").value = r.init;
+    $("anim").hidden = !!r.lite;
+    var t = new Date(initMs);
+    $("meta").textContent = "ECMWF IFS 0.1° · 0–" + (steps[steps.length - 1] || 0) + " h · 21–26°N, 118–125°E";
+    slider.max = Math.max(0, steps.length - 1);
+    idx = Math.max(0, steps.indexOf(keepH));
+    buildTicks(); buildSheets(); render(); buildCompare(); buildSounding(); buildLocalFlow(); preload();
+    if (location.hash !== "#run-" + r.init) {
+      try { history.replaceState(null, "", "#run-" + r.init); } catch (e) {}
+    }
+  }
+  $("run").addEventListener("change", function () { setRun($("run").value); });
+
+  // ---- 播放 ----
+  var PLAY = '<path d="M4 2l10 6-10 6z"/>', PAUSE = '<path d="M3 2h4v12H3zM9 2h4v12H9z"/>';
+  function tick() {
+    go(idx + 1);
+    var delay = +$("speed").value;
+    timer = setTimeout(tick, idx === steps.length - 1 ? Math.max(1200, delay * 2) : delay);
+  }
+  function play() {
+    if (timer || steps.length < 2) return;
+    $("play-ico").innerHTML = PAUSE; $("play").setAttribute("aria-label", "暫停");
+    timer = setTimeout(tick, +$("speed").value);
+  }
+  function stop() {
+    clearTimeout(timer); timer = null;
+    $("play-ico").innerHTML = PLAY; $("play").setAttribute("aria-label", "播放");
+  }
+  $("play").addEventListener("click", function () { timer ? stop() : play(); });
+  $("prev").addEventListener("click", function () { stop(); go(idx - 1); });
+  $("next").addEventListener("click", function () { stop(); go(idx + 1); });
+  slider.addEventListener("input", function () { stop(); go(+slider.value); });
+  $("speed").addEventListener("change", function () { if (timer) { stop(); play(); } });
+  document.querySelectorAll("[data-view]").forEach(function (b) {
+    b.addEventListener("click", function () { setView(b.dataset.view); });
+  });
+  document.querySelectorAll("[data-wind]").forEach(function (b) {
+    b.addEventListener("click", function () { setWind(b.dataset.wind); });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.target.tagName === "SELECT" || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === " ") { e.preventDefault(); timer ? stop() : play(); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); stop(); go(idx - 1); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); stop(); go(idx + 1); }
+    else if (e.key === "1") setView("mslp");
+    else if (e.key === "2") setView("850");
+    else if (e.key === "3") setView("both");
+    else if (e.key === "4" && hasExtra("lcc")) setView("lcc");
+    else if (e.key === "w" || e.key === "W") setWind(wind === "barb" ? "stream" : "barb");
+  });
+
+  // 網址 #run-2026111300 可直接開到指定初始時間
+  var fromHash = (location.hash.match(/^#run-(\d{10})$/) || [])[1];
+  setRun(fromHash || (RUNS[0] && RUNS[0].init));
+  window.addEventListener("hashchange", function () {
+    var h = (location.hash.match(/^#run-(\d{10})$/) || [])[1];
+    if (h && (!R || h !== R.init)) setRun(h);
+  });
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduce) play();
+})();
+</script>
+
+</body>
+</html>
